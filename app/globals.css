@@ -408,7 +408,7 @@ body.focus-mode .topbar, body.focus-mode .site-footer { display: none; }
 .library-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 28px 0 16px; }
 .library-search { display: flex; flex: 1 1 280px; max-width: 440px; align-items: center; gap: 10px; padding: 0 11px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--muted); }
 .library-filters { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.filter-select { min-height: 43px; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--foreground); font-size: 12px; }
+.filter-select { height: 43px; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--foreground); font-size: 12px; line-height: 1.2; vertical-align: middle; }
 .library-search input { width: 100%; min-height: 43px; border: 0; outline: 0; background: transparent; color: var(--foreground); font-size: 12px; }
 .library-search > button { display: grid; width: 28px; height: 28px; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--muted); }
 .library-total { margin-left: auto; color: var(--muted); font-size: 11px; }
@@ -576,6 +576,7 @@ body.focus-mode .topbar, body.focus-mode .site-footer { display: none; }
 .site-footer-bottom { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 28px; padding-top: 18px; border-top: 1px solid var(--border); font-size: 11px; }
 
 .privacy-page { max-width: 760px; padding-top: 48px; padding-bottom: 72px; }
+.privacy-page .eyebrow { display: block; margin-top: 6px; }
 .privacy-page h1 { margin: 10px 0 12px; font-size: clamp(2.2rem, 5vw, 3.2rem); line-height: 1.05; }
 .privacy-card { margin-top: 24px; padding: 24px; }
 .privacy-card h2 { margin: 0 0 8px; font-size: 16px; font-weight: 600; }
