@@ -14,13 +14,14 @@ import {
   Pencil,
   Printer,
   Trash2,
+  X,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { NotesView } from '@/components/notes-view'
 import { QuestionList } from '@/components/question-list'
 import { TranscriptView } from '@/components/transcript-view'
 import { api } from '@/lib/api'
-import type { Lecture, SourceMode } from '@/lib/types'
+import type { Lecture, Question, Segment, SourceMode } from '@/lib/types'
 import { formatDate, formatDuration } from '@/lib/utils'
 
 const tabs = ['Notes', 'Questions', 'Transcript'] as const
@@ -42,6 +43,12 @@ export function LectureDetail({ id }: { id: string }) {
   const [activeTab, setActiveTab] = useState<Tab>('Notes')
   const [focusTime, setFocusTime] = useState<number | null>(null)
   const [editingNotes, setEditingNotes] = useState(false)
+  const [editingMeta, setEditingMeta] = useState(false)
+  const [metaTitle, setMetaTitle] = useState('')
+  const [metaSubject, setMetaSubject] = useState('')
+  const [metaLanguage, setMetaLanguage] = useState('')
+  const [metaVocab, setMetaVocab] = useState('')
+  const [savingMeta, setSavingMeta] = useState(false)
   const [downloadingPdf, setDownloadingPdf] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [deleting, setDeleting] = useState(false)
@@ -54,6 +61,10 @@ export function LectureDetail({ id }: { id: string }) {
       .getLecture(id, controller.signal)
       .then((value) => {
         setLecture(value)
+        setMetaTitle(value.title)
+        setMetaSubject(value.subject)
+        setMetaLanguage(value.language)
+        setMetaVocab(value.vocab || '')
         setLoadError('')
       })
       .catch((reason: unknown) => {
@@ -115,12 +126,46 @@ export function LectureDetail({ id }: { id: string }) {
     }
   }
 
+  const saveMeta = async () => {
+    if (!lecture || savingMeta) return
+    setSavingMeta(true)
+    try {
+      const updated = await api.updateLecture(lecture.id, {
+        title: metaTitle.trim() || lecture.title,
+        subject: metaSubject.trim() || lecture.subject,
+        language: metaLanguage.trim() || lecture.language,
+        vocab: metaVocab.trim(),
+      })
+      setLecture(updated)
+      setEditingMeta(false)
+      toast.success('Lecture details updated')
+    } catch (reason) {
+      toast.error(reason instanceof Error ? reason.message : 'Could not save lecture details.')
+    } finally {
+      setSavingMeta(false)
+    }
+  }
+
   const saveEditedNotes = async (nextNotes: string) => {
     if (!lecture) return
     const updated = await api.updateLecture(lecture.id, { notes: nextNotes })
     setLecture(updated)
     setEditingNotes(false)
     toast.success('Notes saved')
+  }
+
+  const saveEditedQuestions = async (nextQuestions: Question[]) => {
+    if (!lecture) return
+    const updated = await api.updateLecture(lecture.id, { questions: nextQuestions })
+    setLecture(updated)
+    toast.success('Questions updated')
+  }
+
+  const saveEditedTranscript = async (nextTranscript: Segment[]) => {
+    if (!lecture) return
+    const updated = await api.updateLecture(lecture.id, { transcript: nextTranscript })
+    setLecture(updated)
+    toast.success('Transcript updated')
   }
 
   const jumpToTranscriptMinute = (minute: number) => {
@@ -209,12 +254,26 @@ export function LectureDetail({ id }: { id: string }) {
             type="button"
             className="soft-button"
             onClick={() => {
+              setMetaTitle(lecture.title)
+              setMetaSubject(lecture.subject)
+              setMetaLanguage(lecture.language)
+              setMetaVocab(lecture.vocab || '')
+              setEditingMeta((v) => !v)
+            }}
+          >
+            <Pencil size={15} aria-hidden="true" />
+            {editingMeta ? 'Close details' : 'Edit details'}
+          </button>
+          <button
+            type="button"
+            className="soft-button"
+            onClick={() => {
               setActiveTab('Notes')
               setEditingNotes((v) => !v)
             }}
           >
             <Pencil size={15} aria-hidden="true" />
-            {editingNotes ? 'Close editor' : 'Edit'}
+            {editingNotes ? 'Close notes' : 'Edit notes'}
           </button>
           <button type="button" className="soft-button" onClick={() => window.print()} aria-label="Print lecture notes">
             <Printer size={15} aria-hidden="true" />
@@ -234,14 +293,47 @@ export function LectureDetail({ id }: { id: string }) {
         </div>
       </header>
 
+      {editingMeta && (
+        <section className="surface meta-editor no-print" aria-label="Edit lecture metadata">
+          <div className="details-grid">
+            <label className="form-field form-field-wide">
+              <span>Title</span>
+              <input className="input-control" value={metaTitle} onChange={(e) => setMetaTitle(e.target.value)} maxLength={160} />
+            </label>
+            <label className="form-field">
+              <span>Subject</span>
+              <input className="input-control" value={metaSubject} onChange={(e) => setMetaSubject(e.target.value)} maxLength={80} />
+            </label>
+            <label className="form-field">
+              <span>Language</span>
+              <input className="input-control" value={metaLanguage} onChange={(e) => setMetaLanguage(e.target.value)} maxLength={40} />
+            </label>
+            <label className="form-field form-field-wide">
+              <span>Subject keywords</span>
+              <input className="input-control" value={metaVocab} onChange={(e) => setMetaVocab(e.target.value)} maxLength={1000} />
+            </label>
+          </div>
+          <div className="notes-editor-actions">
+            <button type="button" className="soft-button" onClick={() => setEditingMeta(false)} disabled={savingMeta}>
+              <X size={14} aria-hidden="true" />
+              Cancel
+            </button>
+            <button type="button" className="soft-button primary-button" onClick={saveMeta} disabled={savingMeta}>
+              {savingMeta ? <LoaderCircle size={14} className="spin" aria-hidden="true" /> : <Check size={14} aria-hidden="true" />}
+              Save details
+            </button>
+          </div>
+        </section>
+      )}
+
       <div className="draft-banner no-print">
         <BookOpen size={16} aria-hidden="true" />
         <span>
           {lecture.source_mode === 'audio_ai'
-            ? 'Generated from your lecture recording. Review key claims and formulas before exams.'
+            ? 'Transcribed and structured from your lecture recording. Edit any section, question, or transcript segment below.'
             : lecture.source_mode === 'sample'
-              ? 'Curated sample lecture showing timestamped notes, flashcards, and transcript sync.'
-              : 'Study notes ready. Edit inline or export as PDF and Markdown.'}
+              ? 'Curated sample lecture — you can edit notes, add flashcards, or customize transcript segments and save changes.'
+              : 'Every section is editable: refine notes, add or edit study questions, or correct transcript lines.'}
         </span>
         <span className="simulated-chip">{sourceText}</span>
       </div>
@@ -270,16 +362,27 @@ export function LectureDetail({ id }: { id: string }) {
           <NotesView
             lecture={lecture}
             editing={editingNotes}
+            onStartEdit={() => setEditingNotes(true)}
             onCancelEdit={() => setEditingNotes(false)}
             onSaveEdit={saveEditedNotes}
             onJumpToTime={jumpToTranscriptMinute}
           />
         )}
         {activeTab === 'Questions' && (
-          <QuestionList lectureId={lecture.id} questions={lecture.questions} onJumpToTime={jumpToTranscriptMinute} />
+          <QuestionList
+            lectureId={lecture.id}
+            questions={lecture.questions}
+            onJumpToTime={jumpToTranscriptMinute}
+            onSaveQuestions={saveEditedQuestions}
+          />
         )}
         {activeTab === 'Transcript' && (
-          <TranscriptView cleaned={lecture.transcript} original={lecture.transcript_raw} focusTime={focusTime} />
+          <TranscriptView
+            cleaned={lecture.transcript}
+            original={lecture.transcript_raw}
+            focusTime={focusTime}
+            onSaveTranscript={saveEditedTranscript}
+          />
         )}
       </section>
 

@@ -1,4 +1,3 @@
-import { createTopicFallbackContent } from '@/lib/sample-lectures'
 import type { Lecture, Question, Segment, SourceMode } from '@/lib/types'
 
 export function isAiConfigured() {
@@ -8,25 +7,21 @@ export function isAiConfigured() {
   )
 }
 
-function getAiEndpointConfig() {
+type AiProviderConfig = {
+  baseUrl: string
+  token: string
+  provider: 'neon' | 'openai'
+}
+
+function getAiProvider(): AiProviderConfig | null {
   const neonBase = process.env.NEON_AI_GATEWAY_BASE_URL?.replace(/\/$/, '')
   const neonToken = process.env.NEON_AI_GATEWAY_TOKEN
   if (neonBase && neonToken) {
-    return {
-      chatUrl: `${neonBase}/ai-gateway/mlflow/v1/chat/completions`,
-      openaiChatUrl: `${neonBase}/ai-gateway/openai/v1/chat/completions`,
-      token: neonToken,
-      provider: 'neon' as const,
-    }
+    return { baseUrl: neonBase, token: neonToken, provider: 'neon' }
   }
   const openaiKey = process.env.OPENAI_API_KEY
   if (openaiKey) {
-    return {
-      chatUrl: 'https://api.openai.com/v1/chat/completions',
-      openaiChatUrl: 'https://api.openai.com/v1/chat/completions',
-      token: openaiKey,
-      provider: 'openai' as const,
-    }
+    return { baseUrl: 'https://api.openai.com', token: openaiKey, provider: 'openai' }
   }
   return null
 }
@@ -34,13 +29,13 @@ function getAiEndpointConfig() {
 type GeneratedStudyBundle = Pick<Lecture, 'notes' | 'questions' | 'transcript' | 'transcript_raw' | 'source_mode'>
 
 const SYSTEM_PROMPT = `You are an expert academic note-taker and study coach.
-Return ONLY valid JSON (no markdown fences) matching this exact TypeScript shape:
+Return ONLY valid JSON (no markdown code fences) matching this exact TypeScript shape:
 {
   "notes": "Markdown string starting with '# Title', using [N min] markers at the start of major paragraphs, '## Section Heading' headings, '> (STRESSED) ...' callout quotes for emphasized key takeaways, and at least one Markdown comparison table where helpful.",
   "questions": [
     {
       "type": "short" | "explain" | "compare",
-      "question": "Clear practice question",
+      "question": "Clear practice question grounded in the lecture content",
       "answer": "Concise, accurate model answer",
       "source_time": 4
     }
@@ -54,17 +49,21 @@ Return ONLY valid JSON (no markdown fences) matching this exact TypeScript shape
     }
   ]
 }
-Generate 6 to 10 diverse questions across short, explain, and compare types. Keep timestamps realistic within the lecture duration.`
+Generate 6 to 10 diverse questions across short, explain, and compare types. Ground every note, question, and transcript segment faithfully in the supplied audio or transcript.`
 
 function parseAiJson(raw: string): Omit<GeneratedStudyBundle, 'transcript_raw' | 'source_mode'> | null {
   const cleaned = raw.trim().replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/```$/, '').trim()
+  const jsonStart = cleaned.indexOf('{')
+  const jsonEnd = cleaned.lastIndexOf('}')
+  const slice = jsonStart >= 0 && jsonEnd > jsonStart ? cleaned.slice(jsonStart, jsonEnd + 1) : cleaned
   try {
-    const parsed = JSON.parse(cleaned) as {
+    const parsed = JSON.parse(slice) as {
       notes?: unknown
       questions?: unknown
       transcript?: unknown
     }
     if (typeof parsed.notes !== 'string' || !parsed.notes.trim()) return null
+
     const questions: Question[] = Array.isArray(parsed.questions)
       ? parsed.questions
           .filter((q): q is Record<string, unknown> => typeof q === 'object' && q !== null)
@@ -107,16 +106,62 @@ function buildRawSegments(segments: Segment[]): Segment[] {
   })
 }
 
-function audioFormatFromMime(mimeType: string, fileName?: string): string {
+function normalizeMimeType(mimeType: string, fileName?: string): string {
   const lower = `${mimeType} ${fileName || ''}`.toLowerCase()
-  if (lower.includes('wav')) return 'wav'
-  if (lower.includes('mp3') || lower.includes('mpeg')) return 'mp3'
-  if (lower.includes('m4a') || lower.includes('mp4')) return 'm4a'
-  if (lower.includes('ogg')) return 'ogg'
+  if (lower.includes('wav')) return 'audio/wav'
+  if (lower.includes('mp3') || lower.includes('mpeg')) return 'audio/mp3'
+  if (lower.includes('m4a') || lower.includes('mp4')) return 'audio/mp4'
+  if (lower.includes('ogg')) return 'audio/ogg'
+  return 'audio/webm'
+}
+
+function audioFormatFromMime(mimeType: string, fileName?: string): string {
+  const norm = normalizeMimeType(mimeType, fileName)
+  if (norm === 'audio/wav') return 'wav'
+  if (norm === 'audio/mp3') return 'mp3'
+  if (norm === 'audio/mp4') return 'mp4'
+  if (norm === 'audio/ogg') return 'ogg'
   return 'webm'
 }
 
-async function callChatCompletion(url: string, token: string, payload: Record<string, unknown>): Promise<string | null> {
+let cachedModels: { models: string[]; baseUrl: string; expiresAt: number } | null = null
+
+export async function discoverGatewayModels(): Promise<string[]> {
+  const ai = getAiProvider()
+  if (!ai) return []
+  if (cachedModels && cachedModels.baseUrl === ai.baseUrl && Date.now() < cachedModels.expiresAt) {
+    return cachedModels.models
+  }
+
+  const candidateUrls =
+    ai.provider === 'neon'
+      ? [`${ai.baseUrl}/ai-gateway/mlflow/v1/models`, `${ai.baseUrl}/ai-gateway/openai/v1/models`, `${ai.baseUrl}/v1/models`]
+      : [`${ai.baseUrl}/v1/models`]
+
+  for (const url of candidateUrls) {
+    try {
+      const response = await fetch(url, {
+        headers: { Authorization: `Bearer ${ai.token}` },
+      })
+      if (!response.ok) continue
+      const data = (await response.json()) as { data?: Array<{ id?: string }> }
+      const ids = (data.data || []).map((item) => item.id).filter((id): id is string => Boolean(id))
+      if (ids.length > 0) {
+        cachedModels = { models: ids, baseUrl: ai.baseUrl, expiresAt: Date.now() + 5 * 60 * 1000 }
+        return ids
+      }
+    } catch {
+      // try next discovery URL
+    }
+  }
+  return []
+}
+
+async function callChatCompletion(
+  url: string,
+  token: string,
+  payload: Record<string, unknown>,
+): Promise<{ content: string | null; error?: string }> {
   try {
     const response = await fetch(url, {
       method: 'POST',
@@ -126,14 +171,112 @@ async function callChatCompletion(url: string, token: string, payload: Record<st
       },
       body: JSON.stringify(payload),
     })
-    if (!response.ok) return null
+    if (!response.ok) {
+      const errText = await response.text().catch(() => '')
+      return { content: null, error: `${url} (${response.status}): ${errText.slice(0, 180)}` }
+    }
     const data = (await response.json()) as {
       choices?: Array<{ message?: { content?: string } }>
     }
-    return data.choices?.[0]?.message?.content ?? null
-  } catch {
-    return null
+    const content = data.choices?.[0]?.message?.content ?? null
+    return { content }
+  } catch (err) {
+    return { content: null, error: err instanceof Error ? err.message : 'Network error calling AI gateway' }
   }
+}
+
+async function callGeminiNativeAudio(
+  ai: AiProviderConfig,
+  model: string,
+  prompt: string,
+  base64Audio: string,
+  mimeType: string,
+): Promise<{ content: string | null; error?: string }> {
+  const cleanModel = model.replace(/^models\//, '')
+  const endpoints = [
+    `${ai.baseUrl}/ai-gateway/gemini/v1beta/models/${cleanModel}:generateContent`,
+    `${ai.baseUrl}/gemini/v1beta/models/${cleanModel}:generateContent`,
+  ]
+  for (const url of endpoints) {
+    try {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${ai.token}`,
+          'x-goog-api-key': ai.token,
+        },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+          contents: [
+            {
+              role: 'user',
+              parts: [
+                { text: prompt },
+                { inlineData: { mimeType, data: base64Audio } },
+              ],
+            },
+          ],
+          generationConfig: { temperature: 0.25 },
+        }),
+      })
+      if (!response.ok) {
+        const errText = await response.text().catch(() => '')
+        console.warn(`Gemini native endpoint failed ${url} (${response.status}): ${errText.slice(0, 160)}`)
+        continue
+      }
+      const data = (await response.json()) as {
+        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>
+      }
+      const text = data.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || null
+      if (text) return { content: text }
+    } catch (err) {
+      console.warn('Gemini native call error:', err)
+    }
+  }
+  return { content: null }
+}
+
+async function callWhisperTranscription(
+  ai: AiProviderConfig,
+  audioBuffer: Buffer,
+  mimeType: string,
+  fileName: string,
+  language: string,
+): Promise<string | null> {
+  const endpoints =
+    ai.provider === 'neon'
+      ? [
+          `${ai.baseUrl}/ai-gateway/openai/v1/audio/transcriptions`,
+          `${ai.baseUrl}/ai-gateway/mlflow/v1/audio/transcriptions`,
+          `${ai.baseUrl}/v1/audio/transcriptions`,
+        ]
+      : [`${ai.baseUrl}/v1/audio/transcriptions`]
+
+  const whisperModels = ['whisper-1', 'gpt-4o-transcribe', 'gpt-4o-mini-transcribe']
+
+  for (const url of endpoints) {
+    for (const model of whisperModels) {
+      try {
+        const form = new FormData()
+        form.append('file', new Blob([new Uint8Array(audioBuffer)], { type: mimeType }), fileName || 'lecture.webm')
+        form.append('model', model)
+        if (language === 'English') form.append('language', 'en')
+        if (language === 'Kannada') form.append('language', 'kn')
+        const response = await fetch(url, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${ai.token}` },
+          body: form,
+        })
+        if (!response.ok) continue
+        const data = (await response.json()) as { text?: string }
+        if (data.text && data.text.trim()) return data.text.trim()
+      } catch {
+        // try next endpoint/model
+      }
+    }
+  }
+  return null
 }
 
 export async function generateLectureStudyMaterial(params: {
@@ -147,89 +290,160 @@ export async function generateLectureStudyMaterial(params: {
   audioMimeType?: string
   audioFileName?: string
 }): Promise<GeneratedStudyBundle> {
-  const ai = getAiEndpointConfig()
-  const durationMinutes = Math.max(1, Math.round((params.duration || 600) / 60))
-
+  const ai = getAiProvider()
   if (!ai) {
-    return createTopicFallbackContent(params)
+    throw new Error(
+      'AI transcription and synthesis are not configured. Set NEON_AI_GATEWAY_BASE_URL + NEON_AI_GATEWAY_TOKEN or OPENAI_API_KEY in your environment.',
+    )
   }
 
+  const durationMinutes = Math.max(1, Math.round((params.duration || 300) / 60))
+  const discovered = await discoverGatewayModels()
   const basePrompt = `Lecture title: ${params.title}
-Subject: ${params.subject || 'General'}
+Subject: ${params.subject || 'General Studies'}
 Language preference: ${params.language}
 Estimated duration: ${durationMinutes} minutes
 Subject keywords / terminology: ${params.vocab || 'None provided'}`
 
-  // 1. Try multimodal audio input if audio buffer is present and reasonably sized (<= 7 MB inline base64)
-  if (params.audioBuffer && params.audioBuffer.length > 0 && params.audioBuffer.length <= 7 * 1024 * 1024) {
-    const base64Audio = params.audioBuffer.toString('base64')
-    const format = audioFormatFromMime(params.audioMimeType || 'audio/webm', params.audioFileName)
-    const audioModels = ['gemini-2.5-flash', 'gpt-4o-audio-preview']
+  const chatEndpoints =
+    ai.provider === 'neon'
+      ? [
+          `${ai.baseUrl}/ai-gateway/mlflow/v1/chat/completions`,
+          `${ai.baseUrl}/ai-gateway/openai/v1/chat/completions`,
+          `${ai.baseUrl}/v1/chat/completions`,
+        ]
+      : [`${ai.baseUrl}/v1/chat/completions`]
 
-    for (const model of audioModels) {
-      const content = await callChatCompletion(ai.chatUrl, ai.token, {
-        model,
-        temperature: 0.3,
-        messages: [
-          { role: 'system', content: SYSTEM_PROMPT },
-          {
-            role: 'user',
-            content: [
+  const errors: string[] = []
+  let transcribedFromWhisper = ''
+
+  // 1. If audio buffer is provided, try multimodal audio models + Whisper transcription
+  if (params.audioBuffer && params.audioBuffer.length > 0) {
+    const mimeType = normalizeMimeType(params.audioMimeType || 'audio/webm', params.audioFileName)
+    const format = audioFormatFromMime(mimeType, params.audioFileName)
+
+    // 1a. Try Whisper / audio transcription endpoint first (handles up to 25 MB audio reliably)
+    const whisperText = await callWhisperTranscription(
+      ai,
+      params.audioBuffer,
+      mimeType,
+      params.audioFileName || `lecture.${format}`,
+      params.language,
+    )
+    if (whisperText) {
+      transcribedFromWhisper = whisperText
+    } else if (params.audioBuffer.length <= 12 * 1024 * 1024) {
+      // 1b. Try multimodal audio chat completions & Gemini native audio
+      const base64Audio = params.audioBuffer.toString('base64')
+      const candidateAudioModels = Array.from(
+        new Set([
+          ...discovered.filter((m) => /gemini|audio/i.test(m)),
+          'gemini-2-5-flash',
+          'gemini-2.5-flash',
+          'gemini-2-5-pro',
+          'gpt-4o-audio-preview',
+        ]),
+      )
+
+      const audioPrompt = `${basePrompt}\n\nListen to and transcribe the attached lecture audio verbatim into timestamped segments, then produce comprehensive Markdown study notes and 6-10 practice questions from the spoken content.`
+
+      // Try OpenAI-compatible input_audio first
+      for (const model of candidateAudioModels) {
+        for (const endpoint of chatEndpoints) {
+          const res = await callChatCompletion(endpoint, ai.token, {
+            model,
+            temperature: 0.25,
+            messages: [
+              { role: 'system', content: SYSTEM_PROMPT },
               {
-                type: 'text',
-                text: `${basePrompt}\n\nTranscribe the attached lecture audio faithfully, clean up filler words for the main transcript, and produce structured study notes and questions.`,
-              },
-              {
-                type: 'input_audio',
-                input_audio: { data: base64Audio, format },
+                role: 'user',
+                content: [
+                  { type: 'text', text: audioPrompt },
+                  { type: 'input_audio', input_audio: { data: base64Audio, format } },
+                ],
               },
             ],
-          },
-        ],
-      })
-      if (content) {
-        const parsed = parseAiJson(content)
-        if (parsed) {
-          return {
-            ...parsed,
-            transcript_raw: buildRawSegments(parsed.transcript),
-            source_mode: 'audio_ai',
+          })
+          if (res.content) {
+            const parsed = parseAiJson(res.content)
+            if (parsed) {
+              return {
+                ...parsed,
+                transcript_raw: buildRawSegments(parsed.transcript),
+                source_mode: 'audio_ai',
+              }
+            }
+          } else if (res.error) {
+            errors.push(res.error)
+          }
+        }
+      }
+
+      // Try Gemini native generateContent endpoint if available on the gateway
+      if (ai.provider === 'neon') {
+        for (const model of ['gemini-2-5-flash', 'gemini-2.5-flash']) {
+          const nativeRes = await callGeminiNativeAudio(ai, model, audioPrompt, base64Audio, mimeType)
+          if (nativeRes.content) {
+            const parsed = parseAiJson(nativeRes.content)
+            if (parsed) {
+              return {
+                ...parsed,
+                transcript_raw: buildRawSegments(parsed.transcript),
+                source_mode: 'audio_ai',
+              }
+            }
           }
         }
       }
     }
   }
 
-  // 2. If browser captured live transcript text or user provided transcript notes, structure via LLM
-  const hint = params.transcriptHint?.trim() || ''
-  const textPrompt = hint
-    ? `${basePrompt}\n\nCaptured speech / lecture transcript:\n${hint.slice(0, 18000)}\n\nClean up the transcript, organize detailed lecture notes with [N min] timestamps, > (STRESSED) highlights, a comparison table, and 6-10 study questions.`
-    : `${basePrompt}\n\nNo verbatim audio transcript was available. Create a comprehensive, rigorous academic study guide, outline, comparison table, key takeaways, and 8 practice questions tailored to this exact lecture title, subject, and keywords.`
+  // 2. Synthesize from Whisper transcription or user-supplied transcript / speech text
+  const transcriptSource = transcribedFromWhisper || params.transcriptHint?.trim() || ''
+  if (!transcriptSource) {
+    const detail = errors.length > 0 ? ` (${errors[0]})` : ''
+    throw new Error(
+      `Audio transcription could not be completed by the configured AI gateway${detail}. You can also paste or dictate transcript text under "Course context & transcript notes" to generate notes from text.`,
+    )
+  }
 
-  const textModels = ['gpt-4o-mini', 'gemini-2.5-flash', 'claude-3-5-haiku-latest']
+  const textModels = Array.from(
+    new Set([
+      ...discovered.filter((m) => /gpt|claude|gemini/i.test(m)),
+      'gpt-5-mini',
+      'gpt-4o-mini',
+      'gemini-2-5-flash',
+      'claude-sonnet-4-6',
+    ]),
+  )
+
+  const textPrompt = `${basePrompt}\n\nLecture transcript:\n${transcriptSource.slice(0, 24000)}\n\nClean up the transcript into timestamped segments, write comprehensive Markdown study notes with [N min] markers, > (STRESSED) callouts, and a comparison table, and generate 6-10 practice questions grounded in this transcript.`
+
   for (const model of textModels) {
-    for (const endpoint of [ai.chatUrl, ai.openaiChatUrl]) {
-      const content = await callChatCompletion(endpoint, ai.token, {
+    for (const endpoint of chatEndpoints) {
+      const res = await callChatCompletion(endpoint, ai.token, {
         model,
-        temperature: 0.35,
+        temperature: 0.3,
         messages: [
           { role: 'system', content: SYSTEM_PROMPT },
           { role: 'user', content: textPrompt },
         ],
       })
-      if (content) {
-        const parsed = parseAiJson(content)
+      if (res.content) {
+        const parsed = parseAiJson(res.content)
         if (parsed) {
-          const sourceMode: SourceMode = hint ? 'transcript_ai' : 'topic_ai'
+          const sourceMode: SourceMode = transcribedFromWhisper ? 'audio_ai' : 'transcript_ai'
           return {
             ...parsed,
             transcript_raw: buildRawSegments(parsed.transcript),
             source_mode: sourceMode,
           }
         }
+      } else if (res.error) {
+        errors.push(res.error)
       }
     }
   }
 
-  return createTopicFallbackContent(params)
+  throw new Error(`AI synthesis failed across available models (${errors[0] || 'unknown error'}).`)
 }

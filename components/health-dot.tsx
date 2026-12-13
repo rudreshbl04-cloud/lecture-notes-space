@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { api, USE_MOCK } from '@/lib/api'
+import { api } from '@/lib/api'
 import type { Health } from '@/lib/types'
 
 type HealthState = {
@@ -27,14 +27,12 @@ export function HealthDot() {
       try {
         const health: Health = await api.health(controller.signal)
         if (!active) return
-        if (USE_MOCK) {
-          setState({ color: 'mock', label: 'Demo mode', message: health.message, details: health })
-        } else if (health.ok && health.database_connected && health.ai_configured) {
+        if (health.ok && health.database_connected && health.ai_configured) {
           setState({ color: 'good', label: 'System ready', message: health.message, details: health })
         } else if (health.ok) {
           setState({
             color: health.database_connected ? 'good' : 'warning',
-            label: health.database_connected ? 'Connected' : 'Session mode',
+            label: health.database_connected ? 'Connected' : 'Ready',
             message: health.message,
             details: health,
           })

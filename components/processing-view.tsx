@@ -162,7 +162,7 @@ export function ProcessingView({ id }: { id: string }) {
       </Link>
       <section className="processing-card surface">
         <div className="processing-topline">
-          <span className="eyebrow">{USE_MOCK ? 'Demo processing' : 'Processing lecture'}</span>
+          <span className="eyebrow">Processing lecture</span>
           <span className={`status-badge status-${current.status}`}>
             {current.status === 'running' ? 'In progress' : current.status}
           </span>
@@ -237,7 +237,7 @@ export function ProcessingView({ id }: { id: string }) {
         )}
       </section>
       <p className="processing-footnote">
-        {USE_MOCK ? 'Demo mode active.' : 'Saved automatically to your study library when complete.'}
+        Saved automatically to your study library when complete.
       </p>
     </main>
   )

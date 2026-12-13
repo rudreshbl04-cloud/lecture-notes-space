@@ -583,6 +583,18 @@ body.focus-mode .topbar, body.focus-mode .site-footer { display: none; }
 .privacy-card p { margin: 0 0 14px; color: var(--muted); font-size: 14px; line-height: 1.65; }
 .privacy-card p:last-child { margin-bottom: 0; }
 
+.meta-editor, .question-editor, .transcript-editor { padding: 18px; margin-bottom: 18px; }
+.question-card-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 7px; }
+.question-card-footer .answer-button { margin-top: 0; }
+.question-inline-actions { display: flex; align-items: center; gap: 12px; }
+.danger-text { color: var(--danger); }
+.transcript-editor-list { display: flex; flex-direction: column; gap: 12px; max-height: 460px; overflow-y: auto; padding-right: 4px; }
+.transcript-editor-row { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: 10px; align-items: start; }
+.transcript-editor-row-actions { display: flex; align-items: center; gap: 8px; padding-top: 6px; }
+@media (max-width: 640px) {
+  .transcript-editor-row { grid-template-columns: 1fr; }
+}
+
 @media print {
   .topbar, .site-footer, .no-print { display: none !important; }
   body { background: #fff; color: #000; }

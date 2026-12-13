@@ -112,7 +112,7 @@ export function updateMockLecture(id: string, patch: UpdateLectureInput) {
   const lecture = getMockLecture(id)
   if (!lecture) throw new Error('Lecture not found.')
   Object.assign(lecture, patch)
-  return lecture
+  return { ...lecture }
 }
 
 export function deleteMockLecture(id: string) {

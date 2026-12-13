@@ -124,12 +124,14 @@ export function Timeline({ sections, activeMinute }: { sections: NoteSectionItem
 export function NotesView({
   lecture,
   editing = false,
+  onStartEdit,
   onCancelEdit,
   onSaveEdit,
   onJumpToTime,
 }: {
   lecture: Lecture
   editing?: boolean
+  onStartEdit?: () => void
   onCancelEdit?: () => void
   onSaveEdit?: (notes: string) => Promise<void>
   onJumpToTime?: (minute: number) => void
@@ -249,24 +251,31 @@ export function NotesView({
       <div className="notes-main-column">
         <div className="notes-topbar no-print">
           <span className="eyebrow">{editing ? 'Editing Markdown' : `${sections.length || 1} study sections`}</span>
-          <button
-            className="focus-toggle soft-button"
-            type="button"
-            aria-pressed={focus}
-            onClick={() => setFocus((value) => !value)}
-          >
-            {focus ? (
-              <>
-                <Minimize2 size={14} aria-hidden="true" />
-                Exit focus
-              </>
-            ) : (
-              <>
-                <Maximize2 size={14} aria-hidden="true" />
-                Focus mode
-              </>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            {!editing && onStartEdit && (
+              <button className="focus-toggle soft-button" type="button" onClick={onStartEdit}>
+                Edit Markdown
+              </button>
             )}
-          </button>
+            <button
+              className="focus-toggle soft-button"
+              type="button"
+              aria-pressed={focus}
+              onClick={() => setFocus((value) => !value)}
+            >
+              {focus ? (
+                <>
+                  <Minimize2 size={14} aria-hidden="true" />
+                  Exit focus
+                </>
+              ) : (
+                <>
+                  <Maximize2 size={14} aria-hidden="true" />
+                  Focus mode
+                </>
+              )}
+            </button>
+          </div>
         </div>
 
         {editing ? (

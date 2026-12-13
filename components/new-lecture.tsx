@@ -377,11 +377,9 @@ export function NewLecture() {
               <span className="privacy-check">
                 <Check size={12} aria-hidden="true" />
               </span>
-              {USE_MOCK
-                ? 'Demo mode active'
-                : localCopy
-                  ? `Connected to local API (${API_BASE_URL})`
-                  : 'Saved to your study library · Export as PDF or Markdown'}
+              {localCopy
+                ? `Connected to local API (${API_BASE_URL})`
+                : 'AI-processed & saved to your study library · Export as PDF or Markdown'}
             </p>
             <button type="submit" className="soft-button primary-button create-button" disabled={busy || (!file && !transcriptHint.trim())}>
               {busy ? (

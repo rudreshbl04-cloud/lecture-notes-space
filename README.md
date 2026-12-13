@@ -16,8 +16,9 @@
 **Lecture to Notes** is a full-stack Next.js study workspace designed for students and educators. Upload recorded classes (`MP3`, `WAV`, `M4A`, `WEBM`, `OGG` up to 200 MB), record live in the browser with real-time waveform visualization and optional speech capture, or paste lecture notes to generate:
 
 - **Timestamped Markdown Notes** — Sectioned with `[N min]` anchors, instructor-emphasis callouts (`(STRESSED)`), comparison tables, inline Markdown editing, and a section-titled table of contents.
-- **Active-Recall Question Deck** — Short-answer, explanation, and comparison questions with type filters, keyboard-driven flashcard Study Mode (`←`, `→`, `Space`), persisted mastery progress, and clickable source timestamps.
-- **Cleaned & Original Transcripts** — Toggle between cleaned prose and verbatim segments, highlight search matches, scrub emphasized moments on the minimap, and copy timestamped text.
+- **Editable Study Questions & Flashcards** — Short-answer, explanation, and comparison questions with type filters, inline add/edit/delete controls, keyboard-driven flashcard Study Mode (`←`, `→`, `Space`), persisted mastery progress, and clickable source timestamps.
+- **Editable Cleaned & Original Transcripts** — Toggle between cleaned prose and verbatim segments, edit segment text or toggle stressed emphasis marks inline, highlight search matches, scrub emphasized moments on the minimap, and copy timestamped text.
+- **Editable Lecture Metadata** — Update lecture title, subject, language, and domain keywords at any time via `PATCH /api/lectures/:id`.
 - **Real PDF & Markdown Export** — Server-generated multi-page PDF study packets (`pdf-lib`), one-click `.md` download, and clean `@media print` styling.
 - **Persistent Searchable Library** — Stored in **Neon Postgres** (with automatic schema initialization and curated multilingual sample lectures in English and Kannada), filterable by status, subject, search query (`⌘K` / `Ctrl+K`), and sort order.
 
@@ -142,7 +143,7 @@ pnpm start
 | `GET` | `/api/lectures?q=` | Lists and searches lectures (`LectureSummary[]`). |
 | `POST` | `/api/lectures` | Creates a lecture from multipart audio, presigned key, or transcript text. |
 | `GET` | `/api/lectures/:id` | Fetches full lecture notes, questions, and transcripts. |
-| `PATCH` | `/api/lectures/:id` | Saves inline edits to lecture title, subject, or Markdown notes. |
+| `PATCH` | `/api/lectures/:id` | Saves inline edits to title, subject, language, keywords, notes, questions, or transcript. |
 | `DELETE` | `/api/lectures/:id` | Deletes a completed or failed lecture. |
 | `GET` | `/api/lectures/:id/status` | Polls processing status and progress (`0` to `1`). |
 | `POST` | `/api/lectures/:id/process` | Executes AI transcription and study material generation. |

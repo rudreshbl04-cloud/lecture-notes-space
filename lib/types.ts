@@ -82,7 +82,11 @@ export type CreateLectureInput = {
 export type UpdateLectureInput = {
   title?: string
   subject?: string
+  language?: string
+  vocab?: string
   notes?: string
+  questions?: Question[]
+  transcript?: Segment[]
 }
 
 export type UploadProgress = (percentage: number) => void
