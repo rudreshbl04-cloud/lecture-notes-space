@@ -1,3 +1,9 @@
+export type AuthUser = {
+  id: string
+  email: string
+  name: string
+}
+
 export type Health = {
   ok: boolean
   ollama_running: boolean
@@ -9,6 +15,7 @@ export type Health = {
   database_connected?: boolean
   ai_configured?: boolean
   storage_configured?: boolean
+  auth_configured?: boolean
 }
 
 export type Stage =
@@ -41,6 +48,7 @@ export type LectureSummary = {
   language: string
   status: LectureStatus
   source_mode?: SourceMode
+  user_id?: string | null
 }
 
 export type Question = {

@@ -2,7 +2,7 @@ import { neon } from '@neondatabase/serverless'
 import { INITIAL_SAMPLE_LECTURES } from '@/lib/sample-lectures'
 import type { Lecture, LectureSummary, Question, Segment, SourceMode, Stage, Status } from '@/lib/types'
 
-let memoryLectures: Lecture[] = INITIAL_SAMPLE_LECTURES.map((item) => ({ ...item }))
+let memoryLectures: Lecture[] = INITIAL_SAMPLE_LECTURES.map((item) => ({ ...item, user_id: null }))
 let schemaPromise: Promise<void> | null = null
 
 function getSql() {
@@ -29,6 +29,7 @@ type LectureRow = {
   vocab: string | null
   audio_key: string | null
   source_mode: string | null
+  user_id: string | null
   notes: string
   questions: Question[] | string
   transcript: Segment[] | string
@@ -54,7 +55,7 @@ function rowToLecture(row: LectureRow): Lecture {
     subject: row.subject,
     created_at: row.created_at instanceof Date ? row.created_at.toISOString() : String(row.created_at),
     duration: Number(row.duration) || 0,
-    language: row.language || 'Auto-detect',
+    language: row.language || 'Auto-detected',
     status: (row.status as Lecture['status']) || 'done',
     stage: (row.stage as Stage) || 'done',
     progress: Number(row.progress) || 0,
@@ -62,6 +63,7 @@ function rowToLecture(row: LectureRow): Lecture {
     vocab: row.vocab ?? undefined,
     audio_key: row.audio_key ?? null,
     source_mode: (row.source_mode as SourceMode) || 'sample',
+    user_id: row.user_id ?? null,
     notes: row.notes || '',
     questions: parseJsonField<Question[]>(row.questions, []),
     transcript: parseJsonField<Segment[]>(row.transcript, []),
@@ -79,6 +81,7 @@ function toSummary(lecture: Lecture): LectureSummary {
     language: lecture.language,
     status: lecture.status,
     source_mode: lecture.source_mode,
+    user_id: lecture.user_id ?? null,
   }
 }
 
@@ -102,12 +105,15 @@ async function ensureSchema() {
           vocab TEXT,
           audio_key TEXT,
           source_mode TEXT NOT NULL DEFAULT 'sample',
+          user_id TEXT,
           notes TEXT NOT NULL DEFAULT '',
           questions JSONB NOT NULL DEFAULT '[]'::jsonb,
           transcript JSONB NOT NULL DEFAULT '[]'::jsonb,
           transcript_raw JSONB NOT NULL DEFAULT '[]'::jsonb
         )
       `
+      await sql`ALTER TABLE lectures ADD COLUMN IF NOT EXISTS user_id TEXT`
+
       const countRows = await sql`SELECT COUNT(*)::int AS count FROM lectures`
       const count = Number(countRows[0]?.count ?? 0)
       if (count === 0) {
@@ -115,12 +121,12 @@ async function ensureSchema() {
           await sql`
             INSERT INTO lectures (
               id, title, subject, created_at, duration, language, status, stage, progress,
-              error, vocab, audio_key, source_mode, notes, questions, transcript, transcript_raw
+              error, vocab, audio_key, source_mode, user_id, notes, questions, transcript, transcript_raw
             ) VALUES (
               ${item.id}, ${item.title}, ${item.subject}, ${item.created_at}, ${item.duration},
               ${item.language}, ${item.status}, ${item.stage}, ${item.progress},
               ${item.error}, ${item.vocab ?? null}, ${item.audio_key ?? null}, ${item.source_mode ?? 'sample'},
-              ${item.notes}, ${JSON.stringify(item.questions)}::jsonb,
+              ${null}, ${item.notes}, ${JSON.stringify(item.questions)}::jsonb,
               ${JSON.stringify(item.transcript)}::jsonb, ${JSON.stringify(item.transcript_raw)}::jsonb
             ) ON CONFLICT (id) DO NOTHING
           `
@@ -147,24 +153,41 @@ export async function checkDatabaseHealth(): Promise<boolean> {
   }
 }
 
-export async function listStoredLectures(query = ''): Promise<LectureSummary[]> {
+export async function listStoredLectures(query = '', userId: string | null = null): Promise<LectureSummary[]> {
   const normalized = query.trim().toLowerCase()
   const sql = getSql()
   if (sql) {
     try {
       await ensureSchema()
-      const rows = normalized
-        ? await sql`
-            SELECT id, title, subject, created_at, duration, language, status, source_mode
-            FROM lectures
-            WHERE LOWER(title) LIKE ${`%${normalized}%`} OR LOWER(subject) LIKE ${`%${normalized}%`}
-            ORDER BY created_at DESC
-          `
-        : await sql`
-            SELECT id, title, subject, created_at, duration, language, status, source_mode
-            FROM lectures
-            ORDER BY created_at DESC
-          `
+      const rows = userId
+        ? normalized
+          ? await sql`
+              SELECT id, title, subject, created_at, duration, language, status, source_mode, user_id
+              FROM lectures
+              WHERE (user_id IS NULL OR user_id = ${userId})
+                AND (LOWER(title) LIKE ${`%${normalized}%`} OR LOWER(subject) LIKE ${`%${normalized}%`})
+              ORDER BY created_at DESC
+            `
+          : await sql`
+              SELECT id, title, subject, created_at, duration, language, status, source_mode, user_id
+              FROM lectures
+              WHERE user_id IS NULL OR user_id = ${userId}
+              ORDER BY created_at DESC
+            `
+        : normalized
+          ? await sql`
+              SELECT id, title, subject, created_at, duration, language, status, source_mode, user_id
+              FROM lectures
+              WHERE user_id IS NULL
+                AND (LOWER(title) LIKE ${`%${normalized}%`} OR LOWER(subject) LIKE ${`%${normalized}%`})
+              ORDER BY created_at DESC
+            `
+          : await sql`
+              SELECT id, title, subject, created_at, duration, language, status, source_mode, user_id
+              FROM lectures
+              WHERE user_id IS NULL
+              ORDER BY created_at DESC
+            `
       return (rows as LectureRow[]).map((row) => ({
         id: row.id,
         title: row.title,
@@ -174,12 +197,14 @@ export async function listStoredLectures(query = ''): Promise<LectureSummary[]> 
         language: row.language,
         status: row.status as Lecture['status'],
         source_mode: (row.source_mode as SourceMode) || 'sample',
+        user_id: row.user_id ?? null,
       }))
     } catch (err) {
       console.error('Postgres listStoredLectures failed, falling back to memory:', err)
     }
   }
   return memoryLectures
+    .filter((lecture) => (lecture.user_id == null || (userId && lecture.user_id === userId)))
     .filter((lecture) => !normalized || `${lecture.title} ${lecture.subject}`.toLowerCase().includes(normalized))
     .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
     .map(toSummary)
@@ -198,6 +223,15 @@ export async function getStoredLecture(id: string): Promise<Lecture | null> {
     }
   }
   return memoryLectures.find((item) => item.id === id) ?? null
+}
+
+export function canAccessLecture(lecture: Lecture, userId: string | null): boolean {
+  if (lecture.user_id == null) return true
+  return Boolean(userId && lecture.user_id === userId)
+}
+
+export function canModifyLecture(lecture: Lecture, userId: string | null): boolean {
+  return Boolean(userId && lecture.user_id && lecture.user_id === userId)
 }
 
 export async function getStoredStatus(id: string): Promise<Status | null> {
@@ -219,12 +253,12 @@ export async function createStoredLecture(lecture: Lecture): Promise<Lecture> {
       await sql`
         INSERT INTO lectures (
           id, title, subject, created_at, duration, language, status, stage, progress,
-          error, vocab, audio_key, source_mode, notes, questions, transcript, transcript_raw
+          error, vocab, audio_key, source_mode, user_id, notes, questions, transcript, transcript_raw
         ) VALUES (
           ${lecture.id}, ${lecture.title}, ${lecture.subject}, ${lecture.created_at}, ${lecture.duration},
           ${lecture.language}, ${lecture.status}, ${lecture.stage}, ${lecture.progress},
-          ${lecture.error}, ${lecture.vocab ?? null}, ${lecture.audio_key ?? null}, ${lecture.source_mode ?? 'demo'},
-          ${lecture.notes}, ${JSON.stringify(lecture.questions)}::jsonb,
+          ${lecture.error}, ${lecture.vocab ?? null}, ${lecture.audio_key ?? null}, ${lecture.source_mode ?? 'topic_ai'},
+          ${lecture.user_id ?? null}, ${lecture.notes}, ${JSON.stringify(lecture.questions)}::jsonb,
           ${JSON.stringify(lecture.transcript)}::jsonb, ${JSON.stringify(lecture.transcript_raw)}::jsonb
         )
       `
@@ -259,7 +293,7 @@ export async function updateStoredLecture(id: string, patch: Partial<Lecture>): 
           error = ${updated.error},
           vocab = ${updated.vocab ?? null},
           audio_key = ${updated.audio_key ?? null},
-          source_mode = ${updated.source_mode ?? 'demo'},
+          source_mode = ${updated.source_mode ?? 'topic_ai'},
           notes = ${updated.notes},
           questions = ${JSON.stringify(updated.questions)}::jsonb,
           transcript = ${JSON.stringify(updated.transcript)}::jsonb,

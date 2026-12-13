@@ -265,6 +265,15 @@ export const api = {
     )
   },
 
+  async cloneLecture(id: string, signal?: AbortSignal): Promise<Lecture> {
+    return validateLecture(
+      await request<Lecture>(`/api/lectures/${encodeURIComponent(id)}/clone`, {
+        method: 'POST',
+        signal,
+      }),
+    )
+  },
+
   async retryLecture(id: string, signal?: AbortSignal): Promise<Lecture> {
     if (USE_MOCK) return retryMockLecture(id)
     return request<Lecture>(`/api/lectures/${encodeURIComponent(id)}/retry`, { method: 'POST', signal })

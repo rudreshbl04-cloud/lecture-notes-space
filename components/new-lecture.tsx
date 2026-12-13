@@ -20,7 +20,8 @@ import {
   Upload,
 } from 'lucide-react'
 import { Recorder } from '@/components/recorder'
-import { api, API_BASE_URL, USE_MOCK } from '@/lib/api'
+import { useAuth } from '@/components/auth-provider'
+import { ApiError, api, API_BASE_URL, USE_MOCK } from '@/lib/api'
 import { formatDuration, formatFileSize, isLocalApiUrl } from '@/lib/utils'
 import type { CreateLectureInput } from '@/lib/types'
 
@@ -41,6 +42,7 @@ function cleanFileTitle(name: string) {
 
 export function NewLecture() {
   const router = useRouter()
+  const { user, loading: authLoading } = useAuth()
   const prefersReducedMotion = useReducedMotion()
   const inputRef = useRef<HTMLInputElement>(null)
   const uploadController = useRef<AbortController | null>(null)
@@ -104,6 +106,10 @@ export function NewLecture() {
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (busy) return
+    if (!user) {
+      router.push('/login?next=/')
+      return
+    }
     if (!file && !transcriptHint.trim()) {
       setError('Choose an audio file, record a lecture, or paste transcript text first.')
       return
@@ -142,6 +148,10 @@ export function NewLecture() {
     } catch (reason) {
       if (!controller.signal.aborted) {
         setBusy(false)
+        if (reason instanceof ApiError && reason.status === 401) {
+          router.push('/login?next=/')
+          return
+        }
         setError(reason instanceof Error ? reason.message : 'Upload failed. Try again.')
       }
     } finally {
@@ -348,6 +358,15 @@ export function NewLecture() {
               </label>
             </div>
           </details>
+
+          {!authLoading && !user && (
+            <div className="auth-banner">
+              <span>Sign in to save, process, and edit your lectures privately.</span>
+              <Link href="/login?next=/" className="soft-button">
+                Sign in <ArrowRight size={14} aria-hidden="true" />
+              </Link>
+            </div>
+          )}
 
           {error && (
             <p className="inline-error" role="alert">

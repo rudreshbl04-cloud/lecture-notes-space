@@ -1,15 +1,24 @@
 import { NextResponse } from 'next/server'
-import { getStoredStatus } from '@/lib/server/store'
+import { getSessionUser } from '@/lib/server/auth'
+import { canAccessLecture, getStoredLecture } from '@/lib/server/store'
 
 export const dynamic = 'force-dynamic'
 
 type Context = { params: Promise<{ id: string }> }
 
-export async function GET(_request: Request, { params }: Context) {
+export async function GET(request: Request, { params }: Context) {
   const { id } = await params
-  const status = await getStoredStatus(id)
-  if (!status) {
+  const [lecture, user] = await Promise.all([getStoredLecture(id), getSessionUser(request)])
+  if (!lecture) {
     return NextResponse.json({ detail: 'Lecture not found.' }, { status: 404 })
   }
-  return NextResponse.json(status)
+  if (!canAccessLecture(lecture, user?.id ?? null)) {
+    return NextResponse.json({ detail: 'Unauthorized' }, { status: user ? 403 : 401 })
+  }
+  return NextResponse.json({
+    status: lecture.status,
+    stage: lecture.stage,
+    progress: lecture.progress,
+    error: lecture.error,
+  })
 }

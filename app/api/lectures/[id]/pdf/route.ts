@@ -1,16 +1,20 @@
 import { NextResponse } from 'next/server'
+import { getSessionUser } from '@/lib/server/auth'
 import { generateLecturePdf } from '@/lib/server/pdf'
-import { getStoredLecture } from '@/lib/server/store'
+import { canAccessLecture, getStoredLecture } from '@/lib/server/store'
 
 export const dynamic = 'force-dynamic'
 
 type Context = { params: Promise<{ id: string }> }
 
-export async function GET(_request: Request, { params }: Context) {
+export async function GET(request: Request, { params }: Context) {
   const { id } = await params
-  const lecture = await getStoredLecture(id)
+  const [lecture, user] = await Promise.all([getStoredLecture(id), getSessionUser(request)])
   if (!lecture) {
     return NextResponse.json({ detail: 'Lecture not found.' }, { status: 404 })
+  }
+  if (!canAccessLecture(lecture, user?.id ?? null)) {
+    return NextResponse.json({ detail: 'Sign in to export this private lecture.' }, { status: user ? 403 : 401 })
   }
 
   try {

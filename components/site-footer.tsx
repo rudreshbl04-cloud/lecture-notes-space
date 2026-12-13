@@ -23,6 +23,7 @@ export function SiteFooter() {
               <li><Link href="/">New lecture</Link></li>
               <li><Link href="/library">Lecture library</Link></li>
               <li><Link href="/lectures/demo-linked-lists">Sample lecture</Link></li>
+              <li><Link href="/login">Sign in</Link></li>
             </ul>
           </div>
           <div>

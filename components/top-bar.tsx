@@ -1,16 +1,26 @@
 'use client'
 
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
-import { BookOpen, Plus } from 'lucide-react'
+import { usePathname, useRouter } from 'next/navigation'
+import { BookOpen, LogIn, LogOut, Plus, User } from 'lucide-react'
+import { toast } from 'sonner'
+import { useAuth } from '@/components/auth-provider'
 import { CommandSearch } from '@/components/command-search'
 import { HealthDot } from '@/components/health-dot'
 import { ThemeToggle } from '@/components/theme-toggle'
 
 export function TopBar() {
   const pathname = usePathname()
+  const router = useRouter()
+  const { user, loading, signOut } = useAuth()
   const isNew = pathname === '/'
   const isLibrary = pathname.startsWith('/library') || pathname.startsWith('/lectures')
+
+  const handleSignOut = async () => {
+    await signOut()
+    toast.success('Signed out')
+    router.refresh()
+  }
 
   return (
     <header className="topbar">
@@ -44,6 +54,23 @@ export function TopBar() {
         <div className="topbar-actions">
           <CommandSearch />
           <HealthDot />
+          {!loading &&
+            (user ? (
+              <div className="user-session-group">
+                <span className="user-chip" title={user.email}>
+                  <User size={13} aria-hidden="true" />
+                  <span className="user-chip-name">{user.name}</span>
+                </span>
+                <button type="button" className="icon-button" aria-label="Sign out" title="Sign out" onClick={handleSignOut}>
+                  <LogOut size={16} aria-hidden="true" />
+                </button>
+              </div>
+            ) : (
+              <Link href="/login" className="nav-link auth-nav-link" aria-label="Sign in">
+                <LogIn size={14} aria-hidden="true" />
+                <span className="auth-nav-label">Sign in</span>
+              </Link>
+            ))}
           <ThemeToggle />
         </div>
       </div>

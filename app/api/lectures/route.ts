@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server'
 import { generateLectureStudyMaterial } from '@/lib/server/ai'
+import { getSessionUser } from '@/lib/server/auth'
+import { checkOriginCsrf } from '@/lib/server/security'
 import { uploadAudioBuffer } from '@/lib/server/storage'
 import { createStoredLecture, listStoredLectures } from '@/lib/server/store'
 import type { Lecture } from '@/lib/types'
@@ -16,11 +18,20 @@ function formatLanguageLabel(code: string) {
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url)
   const query = searchParams.get('q') ?? ''
-  const lectures = await listStoredLectures(query)
+  const user = await getSessionUser(request)
+  const lectures = await listStoredLectures(query, user?.id ?? null)
   return NextResponse.json(lectures)
 }
 
 export async function POST(request: Request) {
+  if (!checkOriginCsrf(request)) {
+    return NextResponse.json({ detail: 'Invalid request origin.' }, { status: 403 })
+  }
+  const user = await getSessionUser(request)
+  if (!user) {
+    return NextResponse.json({ detail: 'Please sign in to create and save lectures.' }, { status: 401 })
+  }
+
   try {
     const contentType = request.headers.get('content-type') || ''
     let title = ''
@@ -50,7 +61,7 @@ export async function POST(request: Request) {
       const fileEntry = formData.get('file')
       title = String(formData.get('title') || '').trim()
       subject = String(formData.get('subject') || '').trim()
-      language = String(formData.get('language') || 'auto').trim()
+      language = String(formData.get('language') || '').trim()
       vocab = String(formData.get('vocab') || '').trim()
       duration = Math.max(0, Math.round(Number(formData.get('duration')) || 0))
       transcriptHint = String(formData.get('transcriptHint') || '').trim()
@@ -70,8 +81,6 @@ export async function POST(request: Request) {
     const id = `lec-${crypto.randomUUID()}`
     const languageLabel = formatLanguageLabel(language)
 
-    // If audio is safely stored in S3 (or no buffer needed), defer heavy AI processing to /process
-    // so the upload request returns immediately and the processing stepper can track progress.
     if (audioKey || !audioBuffer) {
       const initial: Lecture = {
         id,
@@ -87,6 +96,7 @@ export async function POST(request: Request) {
         vocab: vocab || undefined,
         audio_key: audioKey,
         source_mode: transcriptHint ? 'transcript_ai' : 'topic_ai',
+        user_id: user.id,
         notes: transcriptHint || '',
         questions: [],
         transcript: [],
@@ -96,7 +106,6 @@ export async function POST(request: Request) {
       return NextResponse.json(initial, { status: 201 })
     }
 
-    // Otherwise process inline while we have the audio buffer in memory
     const generated = await generateLectureStudyMaterial({
       title,
       subject: subject || 'General Studies',
@@ -122,6 +131,7 @@ export async function POST(request: Request) {
       error: null,
       vocab: vocab || undefined,
       audio_key: null,
+      user_id: user.id,
       ...generated,
     }
     await createStoredLecture(completed)

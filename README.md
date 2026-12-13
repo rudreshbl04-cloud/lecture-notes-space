@@ -19,6 +19,7 @@
 - **Editable Study Questions & Flashcards** — Short-answer, explanation, and comparison questions with type filters, inline add/edit/delete controls, keyboard-driven flashcard Study Mode (`←`, `→`, `Space`), persisted mastery progress, and clickable source timestamps.
 - **Editable Cleaned & Original Transcripts** — Toggle between cleaned prose and verbatim segments, edit segment text or toggle stressed emphasis marks inline, highlight search matches, scrub emphasized moments on the minimap, and copy timestamped text.
 - **Editable Lecture Metadata** — Update lecture title, subject, language, and domain keywords at any time via `PATCH /api/lectures/:id`.
+- **Authentication & Security Controls** — Email/password Sign In & Sign Up (`/login`) backed by Neon Postgres (`scrypt` salted hashing) and Neon Auth (`NEON_AUTH_BASE_URL` / `NEON_AUTH_JWKS_URL`), `HttpOnly` HMAC-signed session cookies, CSRF origin validation, sliding-window rate limiting, strict per-user ownership checks, and HTTP security headers (`CSP`, `X-Frame-Options`, `HSTS`).
 - **Real PDF & Markdown Export** — Server-generated multi-page PDF study packets (`pdf-lib`), one-click `.md` download, and clean `@media print` styling.
 - **Persistent Searchable Library** — Stored in **Neon Postgres** (with automatic schema initialization and curated multilingual sample lectures in English and Kannada), filterable by status, subject, search query (`⌘K` / `Ctrl+K`), and sort order.
 
@@ -32,12 +33,14 @@ app/
   library/page.tsx                      Searchable, filterable lecture archive
   lectures/[id]/page.tsx                Lecture detail (Notes, Questions, Transcript)
   lectures/[id]/processing/page.tsx     Processing pipeline & retry view
+  login/page.tsx                        Sign in & create account
   privacy/page.tsx                      Privacy & data handling disclosure
   not-found.tsx / error.tsx             Custom 404 & error boundary pages
   manifest.ts / robots.ts / sitemap.ts  PWA manifest & SEO routes
   opengraph-image.tsx                   Dynamic Open Graph social card
   api/
-    health/route.ts                     Database, AI gateway, and storage health check
+    auth/                               Login, register, logout, and session endpoints
+    health/route.ts                     Database, auth, AI gateway, and storage health check
     uploads/presign/route.ts            Direct-to-S3 presigned upload URL generator
     lectures/route.ts                   List & create lectures (JSON or multipart)
     lectures/[id]/route.ts              Get, update (PATCH), or delete a lecture
@@ -52,8 +55,10 @@ lib/
   sample-lectures.ts                    Curated sample lectures & fallback synthesis
   utils.ts                              Formatting, section parsing, and cover utilities
   server/
-    store.ts                            Neon Postgres persistence + session fallback
-    ai.ts                               Neon AI Gateway / OpenAI multimodal synthesis
+    store.ts                            Neon Postgres persistence + ownership checks
+    auth.ts                             scrypt + Neon Auth + HttpOnly signed sessions
+    security.ts                         CSRF origin checks, rate limiting, and validation
+    ai.ts                               Gemini/Groq/OpenAI/Neon AI synthesis & fallback
     storage.ts                          S3-compatible object storage helpers
     pdf.ts                              Multi-page PDF generation with pdf-lib
 ```
@@ -122,6 +127,9 @@ pnpm start
 | `NEXT_PUBLIC_SITE_URL` | Optional | Canonical origin for metadata, `robots.txt`, and `sitemap.xml`. |
 | `NEXT_PUBLIC_API_URL` | Optional | External backend base URL; leave empty to use built-in `/api/*` routes. |
 | `NEXT_PUBLIC_USE_MOCK` | Optional | Set to `true` only to force client-only demo mode. |
+| `AUTH_SECRET` | Recommended | Signing key for `HttpOnly` session cookies (falls back to server-derived HMAC key if unset). |
+| `NEON_AUTH_BASE_URL` | Optional | Neon Auth (Managed Better Auth) base URL. |
+| `NEON_AUTH_JWKS_URL` | Optional | Neon Auth JWKS URL for EdDSA JWT verification via `jose`. |
 | `DATABASE_URL` | Recommended | Neon Postgres connection string for durable lecture storage. |
 | `GEMINI_API_KEY` | Recommended | Google Gemini API key for native multimodal audio transcription & synthesis. |
 | `GROQ_API_KEY` | Optional | Groq API key for Whisper Large v3 transcription & Llama 3.3 synthesis. |
@@ -140,10 +148,15 @@ pnpm start
 
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
-| `GET` | `/api/health` | Reports database, AI gateway, and S3 storage readiness. |
-| `POST` | `/api/uploads/presign` | Returns a presigned S3 `PUT` URL for large audio files. |
-| `GET` | `/api/lectures?q=` | Lists and searches lectures (`LectureSummary[]`). |
-| `POST` | `/api/lectures` | Creates a lecture from multipart audio, presigned key, or transcript text. |
+| `POST` | `/api/auth/register` | Creates an account with password strength, rate-limit, and CSRF checks. |
+| `POST` | `/api/auth/login` | Authenticates user credentials and sets an `HttpOnly` signed session cookie. |
+| `POST` | `/api/auth/logout` | Clears the active session cookie. |
+| `GET` | `/api/auth/session` | Returns the currently authenticated user or `null`. |
+| `GET` | `/api/health` | Reports database, auth, AI gateway, and S3 storage readiness. |
+| `POST` | `/api/uploads/presign` | Returns a presigned S3 `PUT` URL for large audio files (auth required). |
+| `GET` | `/api/lectures?q=` | Lists public sample lectures and the signed-in user's private lectures. |
+| `POST` | `/api/lectures` | Creates a lecture from multipart audio, presigned key, or transcript text (auth required). |
+| `POST` | `/api/lectures/:id/clone` | Clones a public sample lecture into the signed-in user's editable library. |
 | `GET` | `/api/lectures/:id` | Fetches full lecture notes, questions, and transcripts. |
 | `PATCH` | `/api/lectures/:id` | Saves inline edits to title, subject, language, keywords, notes, questions, or transcript. |
 | `DELETE` | `/api/lectures/:id` | Deletes a completed or failed lecture. |

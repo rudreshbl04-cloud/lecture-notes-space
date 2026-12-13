@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { probeAiAvailability } from '@/lib/server/ai'
+import { isAuthConfigured } from '@/lib/server/auth'
 import { isStorageConfigured } from '@/lib/server/storage'
 import { checkDatabaseHealth, isDatabaseConfigured } from '@/lib/server/store'
 
@@ -12,9 +13,11 @@ export async function GET() {
     probeAiAvailability(),
   ])
   const storageConfigured = isStorageConfigured()
+  const authConfigured = isAuthConfigured()
 
   const parts: string[] = []
   parts.push(dbConnected ? 'Neon Postgres connected' : 'In-memory store active')
+  parts.push(authConfigured ? 'Session auth & CSRF protection active' : 'Auth disabled')
   parts.push(aiProbe.reason)
   parts.push(storageConfigured ? 'S3 audio storage ready' : 'Direct upload')
 
@@ -29,5 +32,6 @@ export async function GET() {
     database_connected: dbConnected,
     ai_configured: aiProbe.available,
     storage_configured: storageConfigured,
+    auth_configured: authConfigured,
   })
 }

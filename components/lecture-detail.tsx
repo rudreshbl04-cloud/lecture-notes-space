@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react'
 import { toast } from 'sonner'
+import { useAuth } from '@/components/auth-provider'
 import { NotesView } from '@/components/notes-view'
 import { QuestionList } from '@/components/question-list'
 import { TranscriptView } from '@/components/transcript-view'
@@ -37,7 +38,9 @@ const sourceLabels: Record<SourceMode, string> = {
 
 export function LectureDetail({ id }: { id: string }) {
   const router = useRouter()
+  const { user } = useAuth()
   const [lecture, setLecture] = useState<Lecture | null>(null)
+  const [cloning, setCloning] = useState(false)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [activeTab, setActiveTab] = useState<Tab>('Notes')
@@ -173,6 +176,27 @@ export function LectureDetail({ id }: { id: string }) {
     setActiveTab('Transcript')
   }
 
+  const isOwner = Boolean(lecture && user && lecture.user_id && lecture.user_id === user.id)
+  const isSample = Boolean(lecture && lecture.user_id == null)
+
+  const cloneToLibrary = async () => {
+    if (!lecture || cloning) return
+    if (!user) {
+      router.push(`/login?next=${encodeURIComponent(`/lectures/${lecture.id}`)}`)
+      return
+    }
+    setCloning(true)
+    try {
+      const copy = await api.cloneLecture(lecture.id)
+      toast.success('Copied to your library')
+      router.push(`/lectures/${encodeURIComponent(copy.id)}`)
+    } catch (reason) {
+      toast.error(reason instanceof Error ? reason.message : 'Could not copy this lecture.')
+    } finally {
+      setCloning(false)
+    }
+  }
+
   const remove = async () => {
     if (!lecture || deleting) return
     setDeleting(true)
@@ -250,46 +274,58 @@ export function LectureDetail({ id }: { id: string }) {
             <Copy size={15} aria-hidden="true" />
             Copy notes
           </button>
-          <button
-            type="button"
-            className="soft-button"
-            onClick={() => {
-              setMetaTitle(lecture.title)
-              setMetaSubject(lecture.subject)
-              setMetaLanguage(lecture.language)
-              setMetaVocab(lecture.vocab || '')
-              setEditingMeta((v) => !v)
-            }}
-          >
-            <Pencil size={15} aria-hidden="true" />
-            {editingMeta ? 'Close details' : 'Edit details'}
-          </button>
-          <button
-            type="button"
-            className="soft-button"
-            onClick={() => {
-              setActiveTab('Notes')
-              setEditingNotes((v) => !v)
-            }}
-          >
-            <Pencil size={15} aria-hidden="true" />
-            {editingNotes ? 'Close notes' : 'Edit notes'}
-          </button>
+          {isOwner && (
+            <>
+              <button
+                type="button"
+                className="soft-button"
+                onClick={() => {
+                  setMetaTitle(lecture.title)
+                  setMetaSubject(lecture.subject)
+                  setMetaLanguage(lecture.language)
+                  setMetaVocab(lecture.vocab || '')
+                  setEditingMeta((v) => !v)
+                }}
+              >
+                <Pencil size={15} aria-hidden="true" />
+                {editingMeta ? 'Close details' : 'Edit details'}
+              </button>
+              <button
+                type="button"
+                className="soft-button"
+                onClick={() => {
+                  setActiveTab('Notes')
+                  setEditingNotes((v) => !v)
+                }}
+              >
+                <Pencil size={15} aria-hidden="true" />
+                {editingNotes ? 'Close notes' : 'Edit notes'}
+              </button>
+            </>
+          )}
+          {isSample && (
+            <button type="button" className="soft-button" onClick={cloneToLibrary} disabled={cloning}>
+              {cloning ? <LoaderCircle size={15} className="spin" aria-hidden="true" /> : <Pencil size={15} aria-hidden="true" />}
+              {user ? 'Copy to edit' : 'Sign in to edit'}
+            </button>
+          )}
           <button type="button" className="soft-button" onClick={() => window.print()} aria-label="Print lecture notes">
             <Printer size={15} aria-hidden="true" />
           </button>
-          <button
-            type="button"
-            className="soft-button danger-button"
-            onClick={() => {
-              setDeleteError('')
-              setDeleteOpen(true)
-            }}
-            aria-label="Delete lecture"
-          >
-            <Trash2 size={15} aria-hidden="true" />
-            <span className="delete-label">Delete</span>
-          </button>
+          {isOwner && (
+            <button
+              type="button"
+              className="soft-button danger-button"
+              onClick={() => {
+                setDeleteError('')
+                setDeleteOpen(true)
+              }}
+              aria-label="Delete lecture"
+            >
+              <Trash2 size={15} aria-hidden="true" />
+              <span className="delete-label">Delete</span>
+            </button>
+          )}
         </div>
       </header>
 
@@ -361,10 +397,10 @@ export function LectureDetail({ id }: { id: string }) {
         {activeTab === 'Notes' && (
           <NotesView
             lecture={lecture}
-            editing={editingNotes}
-            onStartEdit={() => setEditingNotes(true)}
+            editing={isOwner && editingNotes}
+            onStartEdit={isOwner ? () => setEditingNotes(true) : undefined}
             onCancelEdit={() => setEditingNotes(false)}
-            onSaveEdit={saveEditedNotes}
+            onSaveEdit={isOwner ? saveEditedNotes : undefined}
             onJumpToTime={jumpToTranscriptMinute}
           />
         )}
@@ -373,7 +409,7 @@ export function LectureDetail({ id }: { id: string }) {
             lectureId={lecture.id}
             questions={lecture.questions}
             onJumpToTime={jumpToTranscriptMinute}
-            onSaveQuestions={saveEditedQuestions}
+            onSaveQuestions={isOwner ? saveEditedQuestions : undefined}
           />
         )}
         {activeTab === 'Transcript' && (
@@ -381,7 +417,7 @@ export function LectureDetail({ id }: { id: string }) {
             cleaned={lecture.transcript}
             original={lecture.transcript_raw}
             focusTime={focusTime}
-            onSaveTranscript={saveEditedTranscript}
+            onSaveTranscript={isOwner ? saveEditedTranscript : undefined}
           />
         )}
       </section>
