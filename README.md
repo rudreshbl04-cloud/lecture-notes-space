@@ -123,9 +123,11 @@ pnpm start
 | `NEXT_PUBLIC_API_URL` | Optional | External backend base URL; leave empty to use built-in `/api/*` routes. |
 | `NEXT_PUBLIC_USE_MOCK` | Optional | Set to `true` only to force client-only demo mode. |
 | `DATABASE_URL` | Recommended | Neon Postgres connection string for durable lecture storage. |
-| `NEON_AI_GATEWAY_BASE_URL` | Recommended | Neon AI Gateway host for audio transcription & study synthesis. |
-| `NEON_AI_GATEWAY_TOKEN` | Recommended | Bearer token for Neon AI Gateway. |
-| `OPENAI_API_KEY` | Optional | Direct OpenAI fallback when Neon AI Gateway is not configured. |
+| `GEMINI_API_KEY` | Recommended | Google Gemini API key for native multimodal audio transcription & synthesis. |
+| `GROQ_API_KEY` | Optional | Groq API key for Whisper Large v3 transcription & Llama 3.3 synthesis. |
+| `OPENAI_API_KEY` | Optional | Direct OpenAI key (`whisper-1` + `gpt-4o-mini`) fallback. |
+| `NEON_AI_GATEWAY_BASE_URL` | Optional | Neon AI Gateway host (requires AI Gateway enabled on your Neon plan). |
+| `NEON_AI_GATEWAY_TOKEN` | Optional | Bearer token for Neon AI Gateway. |
 | `AWS_ENDPOINT_URL_S3` | Optional | S3-compatible endpoint for presigned large-file audio uploads. |
 | `AWS_REGION` | Optional | S3 region (defaults to `auto`). |
 | `AWS_ACCESS_KEY_ID` | Optional | S3 access key ID. |

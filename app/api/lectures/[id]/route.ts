@@ -32,7 +32,15 @@ export async function PATCH(request: Request, { params }: Context) {
     if (typeof body.subject === 'string' && body.subject.trim()) patch.subject = body.subject.trim().slice(0, 80)
     if (typeof body.language === 'string' && body.language.trim()) patch.language = body.language.trim().slice(0, 40)
     if (typeof body.vocab === 'string') patch.vocab = body.vocab.trim().slice(0, 1000)
-    if (typeof body.notes === 'string') patch.notes = body.notes
+    if (typeof body.notes === 'string') {
+      patch.notes = body.notes
+      if (body.notes.trim()) {
+        patch.status = 'done'
+        patch.stage = 'done'
+        patch.progress = 1
+        patch.error = null
+      }
+    }
 
     if (Array.isArray(body.questions)) {
       patch.questions = body.questions

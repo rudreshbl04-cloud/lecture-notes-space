@@ -216,18 +216,36 @@ export function ProcessingView({ id }: { id: string }) {
         )}
         {current.status === 'failed' && (
           <div className="processing-error" role="alert">
-            <strong>We couldn&apos;t finish this lecture.</strong>
+            <strong>We couldn&apos;t finish automatic audio transcription.</strong>
             <span>{current.error || 'Processing failed. Try again when ready.'}</span>
-            <button type="button" className="soft-button primary-button" onClick={retry} disabled={retrying}>
-              {retrying ? (
-                'Retrying…'
-              ) : (
-                <>
-                  <RotateCcw size={14} aria-hidden="true" />
-                  Try again
-                </>
-              )}
-            </button>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 4 }}>
+              <button type="button" className="soft-button primary-button" onClick={retry} disabled={retrying}>
+                {retrying ? (
+                  'Retrying…'
+                ) : (
+                  <>
+                    <RotateCcw size={14} aria-hidden="true" />
+                    Try again
+                  </>
+                )}
+              </button>
+              <button
+                type="button"
+                className="soft-button"
+                onClick={async () => {
+                  try {
+                    await api.updateLecture(id, {
+                      notes: `# ${title}\n\n[0 min] Add your lecture notes here…`,
+                    })
+                    router.replace(`/lectures/${encodeURIComponent(id)}`)
+                  } catch {
+                    router.replace(`/lectures/${encodeURIComponent(id)}`)
+                  }
+                }}
+              >
+                Open editable workspace
+              </button>
+            </div>
           </div>
         )}
         {error && (

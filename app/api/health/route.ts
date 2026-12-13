@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { isAiConfigured } from '@/lib/server/ai'
+import { probeAiAvailability } from '@/lib/server/ai'
 import { isStorageConfigured } from '@/lib/server/storage'
 import { checkDatabaseHealth, isDatabaseConfigured } from '@/lib/server/store'
 
@@ -7,26 +7,27 @@ export const dynamic = 'force-dynamic'
 
 export async function GET() {
   const dbConfigured = isDatabaseConfigured()
-  const dbConnected = dbConfigured ? await checkDatabaseHealth() : false
-  const aiConfigured = isAiConfigured()
+  const [dbConnected, aiProbe] = await Promise.all([
+    dbConfigured ? checkDatabaseHealth() : Promise.resolve(false),
+    probeAiAvailability(),
+  ])
   const storageConfigured = isStorageConfigured()
 
-  const mode = dbConnected ? 'fullstack' : 'demo'
   const parts: string[] = []
-  parts.push(dbConnected ? 'Neon Postgres connected' : 'In-memory session store active')
-  parts.push(aiConfigured ? 'AI note synthesis enabled' : 'Structured template synthesis')
-  parts.push(storageConfigured ? 'S3 audio storage ready' : 'Direct browser upload')
+  parts.push(dbConnected ? 'Neon Postgres connected' : 'In-memory store active')
+  parts.push(aiProbe.reason)
+  parts.push(storageConfigured ? 'S3 audio storage ready' : 'Direct upload')
 
   return NextResponse.json({
     ok: true,
     ollama_running: true,
-    model_available: aiConfigured,
-    whisper_model: aiConfigured ? 'multimodal-audio' : 'browser-speech',
-    ollama_model: aiConfigured ? 'neon-ai-gateway' : 'local-structured',
+    model_available: aiProbe.available,
+    whisper_model: aiProbe.available ? 'cloud-audio' : 'browser-speech',
+    ollama_model: aiProbe.available ? 'ai-provider' : 'transcript-structuring',
     message: parts.join(' · '),
-    mode,
+    mode: dbConnected ? 'fullstack' : 'demo',
     database_connected: dbConnected,
-    ai_configured: aiConfigured,
+    ai_configured: aiProbe.available,
     storage_configured: storageConfigured,
   })
 }
