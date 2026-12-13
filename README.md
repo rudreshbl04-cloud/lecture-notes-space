@@ -1,82 +1,105 @@
 # Lecture to Notes
 
-Lecture to Notes is a web application for turning classroom recordings into study material. Students can upload an audio file or make a browser recording, add course context, follow the processing stages, and review a transcript, structured notes, and practice questions in a searchable lecture library.
+Lecture to Notes is a web application for turning classroom recordings into study material. A student can upload an audio file or record in the browser, add course context, follow processing progress, and review a transcript, organized notes, and practice questions in a searchable lecture library.
 
-## Project status
+> **Current status:** this repository is a Next.js frontend with demo mode enabled by default. The included demo simulates processing; it does not transcribe uploaded audio or provide durable storage. Real processing requires a compatible backend service. This README distinguishes implemented frontend behavior from work delegated to that backend.
 
-The repository currently defaults to **demo mode**. It provides sample lectures and simulates upload and processing in the browser; recordings are not transcribed, and demo data exists only in browser memory, so it resets on a full page reload or when the tab closes. Real lecture processing requires a compatible backend. When demo mode is disabled, audio is sent to the configured API server.
+## How the application works
 
-## What is included
+1. **Capture:** The new-lecture screen accepts MP3, WAV, M4A, WEBM, or OGG files up to 200 MB, or records audio in the browser. The form can include a title, subject, language selection, and vocabulary terms.
+2. **Submit:** The client validates the file and required title. In backend mode, it sends multipart form data to the configured API and reports upload progress. In demo mode, it uses the mock adapter instead and does not send the recording to a server.
+3. **Process:** The processing screen reads job status and progress. It represents the stages checking, transcribing, cleaning, writing notes, and making questions. Backend mode polls the status endpoint every three seconds.
+4. **Review:** A completed lecture can show notes, transcript segments, and short-answer, explanation, and comparison questions with source timestamps. The library lists lectures and supports searching by title or subject.
 
-- Audio upload and in-browser recording, with file type and size checks.
-- Optional lecture title, subject, language, and vocabulary context.
-- A processing view for queued, transcribing, note-writing, complete, and failed states.
-- Lecture detail views for notes, transcript, and review questions.
-- A searchable lecture library with retry and delete actions where supported by the backend.
-- Vercel Web Analytics integration for deployments of this application.
+In demo mode, sample lectures are bundled in `lib/mock.ts`. New demo results are simulated from the lecture title and subject, rather than derived from the audio. Demo state lives in browser memory and resets after a full page reload or when the tab closes.
+
+## What is implemented
+
+The repository contains the capture, upload/recording, processing-status, lecture detail, transcript, notes, questions, and library interfaces. It includes client-side file checks, progress reporting, abort handling, API error handling, simulated records and processing, and Vercel Web Analytics integration.
+
+The frontend does not include the audio transcription or note-generation service, a database, user accounts, or durable lecture storage. Those production capabilities must be provided by the backend and infrastructure configured for the deployment.
+
+## Architecture and source layout
+
+```text
+app/
+  page.tsx                         New lecture screen
+  library/page.tsx                 Lecture library
+  lectures/[id]/page.tsx           Lecture detail
+  lectures/[id]/processing/page.tsx Processing status
+  layout.tsx                       Shared shell, metadata, providers, analytics
+  globals.css                      Global design system and styles
+components/                        Capture, recorder, library, notes, transcript,
+                                   questions, processing, navigation, and UI components
+lib/
+  api.ts                           Demo/backend adapter and HTTP requests
+  mock.ts                          Sample data and in-memory simulated processing
+  types.ts                         Frontend/backend data contracts
+  utils.ts                         Shared formatting and validation helpers
+```
+
+The UI calls the API adapter in `lib/api.ts`; components do not need separate mock-versus-backend implementations. The adapter selects mock mode from configuration and validates progress values returned by the real service. Shared TypeScript shapes in `lib/types.ts` describe health, lecture summaries, full lectures, transcript segments, questions, and processing status.
 
 ## Technology
 
-The interface uses Next.js 16 App Router, React 19, and TypeScript. Styling is built with Tailwind CSS 4 and project CSS; Base UI, Framer Motion, and Lucide provide accessible primitives, animation, and icons. The application uses a small API adapter in `lib/api.ts` to switch between demo data and an external lecture-processing service. Vercel Web Analytics is mounted in the root layout.
-
-## Repository structure
-
-```text
-app/                         Next.js routes, root layout, and global styles
-  lectures/[id]/              Lecture detail route
-  lectures/[id]/processing/   Processing status route
-  library/                    Lecture library route
-components/                   Capture, library, processing, transcript, and notes UI
-lib/api.ts                    Backend adapter and request handling
-lib/mock.ts                   In-memory demo records and simulated processing
-lib/types.ts                  Shared API and domain types
-```
+- Next.js 16 App Router, React 19, and TypeScript
+- Tailwind CSS 4 and project CSS
+- Base UI, Framer Motion, and Lucide icons
+- pnpm for dependency management
+- Vercel Web Analytics, enabled for the linked Vercel project and mounted in the root layout
 
 ## Develop and build
 
-Requirements: Node.js 24 or newer and pnpm 12.3.4 (the package manager version declared in `package.json`). From the repository root:
+The repository declares pnpm 12.3.4 in `package.json` and uses Node.js 24 in the Vercel workspace. From the repository root:
 
 ```bash
 pnpm install
 pnpm dev
 ```
 
-The development server runs on `http://localhost:3000`. Run the production checks with:
+The development server runs at `http://localhost:3000`. Type-check and create a production build with:
 
 ```bash
 pnpm exec tsc --noEmit
 pnpm build
-pnpm start
 ```
 
-`pnpm start` serves the production build and should be run after `pnpm build`.
+Run the production build locally with `pnpm start` after `pnpm build`. The package currently defines `dev`, `build`, and `start` scripts; it does not define a dedicated test or lint script.
 
 ## Configuration
 
-The app works in demo mode without a backend. To configure a compatible backend, set these public environment variables for the relevant environment:
+Demo mode works without a backend. For backend mode, configure the following **public** variables in the deployment environment or a local `.env.local` file:
 
 ```dotenv
 NEXT_PUBLIC_USE_MOCK=false
 NEXT_PUBLIC_API_URL=http://localhost:8000
 ```
 
-`NEXT_PUBLIC_USE_MOCK` defaults to `true`; set it to the exact string `false` to use the backend. `NEXT_PUBLIC_API_URL` defaults to `http://localhost:8000`. These values are bundled for browser use, so do not put secrets in them.
+`NEXT_PUBLIC_USE_MOCK` defaults to `true`; only the exact value `false` selects the backend. `NEXT_PUBLIC_API_URL` defaults to `http://localhost:8000`. Because these variables are exposed to browser code, never put credentials or secrets in them. For a deployed frontend, set the API URL to the backend's HTTPS origin and configure that backend to allow the frontend origin through CORS.
 
-When demo mode is disabled, the frontend expects the backend to provide:
+## Backend contract
 
-| Method | Path | Purpose |
+When mock mode is disabled, the frontend expects these routes under `NEXT_PUBLIC_API_URL`:
+
+| Method | Path | Expected behavior |
 | --- | --- | --- |
-| `GET` | `/api/health` | Backend and model health |
-| `GET` | `/api/lectures?q=<query>` | List and search lectures |
-| `POST` | `/api/lectures` | Create a lecture from multipart form data (`file`, `title`, `subject`, `language`, `vocab`) |
-| `GET` | `/api/lectures/{id}` | Read transcript, notes, and questions |
-| `GET` | `/api/lectures/{id}/status` | Read processing status and progress |
-| `POST` | `/api/lectures/{id}/retry` | Retry a failed lecture |
-| `DELETE` | `/api/lectures/{id}` | Delete a lecture |
-| `GET` | `/api/lectures/{id}/pdf` | Download lecture notes as a PDF |
+| `GET` | `/api/health` | Return service health using the `Health` shape in `lib/types.ts`. |
+| `GET` | `/api/lectures?q=<query>` | Return matching `LectureSummary[]` records. |
+| `POST` | `/api/lectures` | Accept multipart fields `file`, `title`, `subject`, `language`, and `vocab`; return a `Lecture`. |
+| `GET` | `/api/lectures/{id}` | Return the full lecture, including notes, questions, and transcript segments. |
+| `GET` | `/api/lectures/{id}/status` | Return status, processing stage, progress from `0` to `1`, and an optional error. |
+| `POST` | `/api/lectures/{id}/retry` | Retry a failed job and return the updated lecture. |
+| `DELETE` | `/api/lectures/{id}` | Delete a lecture; return a successful HTTP response. |
+| `GET` | `/api/lectures/{id}/pdf` | Return the generated PDF as a binary response. |
 
-The expected response shapes are defined in `lib/types.ts`. The backend must also allow requests from the frontend origin when they are hosted on different domains.
+A lecture contains its ID, title, subject, creation time, duration, language, status, processing stage, progress, notes, questions, and transcript data. Transcript segments carry start/end times and text; questions carry a type, prompt, answer, and source time. The canonical TypeScript definitions are in `lib/types.ts`.
 
-## Analytics
+## Privacy and production readiness
 
-The Vercel project has Web Analytics enabled, and the app includes `@vercel/analytics` in its root layout. Collection begins on Vercel deployments that include this integration; local development does not represent production analytics data.
+In demo mode, audio is not uploaded to a backend, and generated demo text is not based on the recording. In backend mode, the recording is sent to the configured API server; that service is responsible for processing, storage, access controls, retention, and deletion. Review the backend's security and privacy policies before using real or sensitive recordings. This frontend currently has no authentication layer, so a deployed backend must enforce any access control required for user data.
+
+Vercel Web Analytics is enabled on the linked project. Analytics collection begins on deployments that include this code; local development is not a source of production analytics data.
+
+## Publishing workflow
+
+The repository uses `main` as its default branch. A standard contribution flow is to create a focused feature branch, make a small reviewable change, run the type-check and production build, push the branch, and open a pull request against `main`. Merge reviewed changes through the pull request rather than pushing directly to the default branch. Vercel can deploy from the connected GitHub branch; configure public environment values in Vercel and keep secrets in the backend or server-only environment variables. For a production release, confirm the deployed frontend is connected to a real backend—merging the frontend alone does not add transcription or persistent storage.
