@@ -11,6 +11,7 @@ export function formatDuration(seconds: number, compact = false) {
   const minutes = Math.floor((safeSeconds % 3600) / 60)
   const remainder = safeSeconds % 60
   if (compact && hours === 0 && safeSeconds >= 60) return `${minutes} min`
+  if (compact && hours === 0 && safeSeconds > 0) return `${safeSeconds}s`
   return `${hours}:${String(minutes).padStart(2, '0')}:${String(remainder).padStart(2, '0')}`
 }
 
@@ -21,7 +22,7 @@ export function formatDate(value: string) {
 }
 
 export function formatFileSize(bytes: number) {
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
@@ -33,10 +34,47 @@ export function formatTimestamp(seconds: number) {
 }
 
 export function sectionsFromNotes(notes: string) {
-  return Array.from(new Set(Array.from(notes.matchAll(/\[(\d+)\s*min\]/gi), (match) => Number(match[1])))).sort((a, b) => a - b)
+  return Array.from(new Set(Array.from(notes.matchAll(/\[(\d+)\s*min\]/gi), (match) => Number(match[1])))).sort(
+    (a, b) => a - b,
+  )
+}
+
+export type NoteSectionItem = {
+  minute: number
+  title: string
+}
+
+export function sectionsWithTitlesFromNotes(notes: string): NoteSectionItem[] {
+  const lines = notes.split('\n')
+  const seen = new Set<number>()
+  const result: NoteSectionItem[] = []
+  let lastHeading = 'Overview'
+
+  for (const rawLine of lines) {
+    const trimmed = rawLine.trim()
+    if (trimmed.startsWith('## ')) {
+      lastHeading = trimmed.replace(/^##\s+/, '').trim()
+    } else if (trimmed.startsWith('### ')) {
+      lastHeading = trimmed.replace(/^###\s+/, '').trim()
+    } else if (trimmed.startsWith('# ') && result.length === 0) {
+      lastHeading = 'Overview'
+    }
+
+    const match = trimmed.match(/\[(\d+)\s*min\]/i)
+    if (match) {
+      const minute = Number(match[1])
+      if (!seen.has(minute)) {
+        seen.add(minute)
+        result.push({ minute, title: lastHeading })
+      }
+    }
+  }
+
+  return result.sort((a, b) => a.minute - b.minute)
 }
 
 export function isLocalApiUrl(value: string) {
+  if (!value) return false
   try {
     const hostname = new URL(value).hostname
     return hostname === 'localhost' || hostname === '127.0.0.1'

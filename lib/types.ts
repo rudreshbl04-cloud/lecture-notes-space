@@ -5,6 +5,10 @@ export type Health = {
   whisper_model: string
   ollama_model: string
   message: string
+  mode?: 'fullstack' | 'external' | 'demo'
+  database_connected?: boolean
+  ai_configured?: boolean
+  storage_configured?: boolean
 }
 
 export type Stage =
@@ -18,6 +22,8 @@ export type Stage =
   | 'failed'
 
 export type LectureStatus = 'queued' | 'running' | 'done' | 'failed'
+
+export type SourceMode = 'audio_ai' | 'transcript_ai' | 'topic_ai' | 'sample' | 'demo'
 
 export type Status = {
   status: LectureStatus
@@ -34,6 +40,7 @@ export type LectureSummary = {
   duration: number
   language: string
   status: LectureStatus
+  source_mode?: SourceMode
 }
 
 export type Question = {
@@ -54,6 +61,8 @@ export type Lecture = LectureSummary & {
   stage: Stage
   progress: number
   error: string | null
+  vocab?: string
+  audio_key?: string | null
   notes: string
   questions: Question[]
   transcript: Segment[]
@@ -61,11 +70,19 @@ export type Lecture = LectureSummary & {
 }
 
 export type CreateLectureInput = {
-  file: File
+  file?: File
   title: string
   subject: string
   language: 'auto' | 'en' | 'kn'
   vocab: string
+  duration?: number
+  transcriptHint?: string
+}
+
+export type UpdateLectureInput = {
+  title?: string
+  subject?: string
+  notes?: string
 }
 
 export type UploadProgress = (percentage: number) => void

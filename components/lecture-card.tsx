@@ -4,7 +4,7 @@ import type { LectureSummary } from '@/lib/types'
 import { coverStyle, formatDate, formatDuration } from '@/lib/utils'
 
 const statusDetails = {
-  done: { label: 'Done', icon: Check },
+  done: { label: 'Ready', icon: Check },
   running: { label: 'Processing', icon: LoaderCircle },
   queued: { label: 'Queued', icon: Clock3 },
   failed: { label: 'Failed', icon: AlertCircle },
@@ -13,7 +13,17 @@ const statusDetails = {
 export function LectureCard({ lecture }: { lecture: LectureSummary }) {
   const status = statusDetails[lecture.status]
   const StatusIcon = status.icon
-  const destination = lecture.status === 'done' ? `/lectures/${encodeURIComponent(lecture.id)}` : `/lectures/${encodeURIComponent(lecture.id)}/processing`
+  const destination =
+    lecture.status === 'done'
+      ? `/lectures/${encodeURIComponent(lecture.id)}`
+      : `/lectures/${encodeURIComponent(lecture.id)}/processing`
+  const monogram = (lecture.subject || lecture.title || 'LN')
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((word) => word.charAt(0))
+    .join('')
+    .toUpperCase()
+
   return (
     <Link href={destination} className="lecture-card surface">
       <div className={`lecture-cover ${coverStyle(lecture.subject)}`} aria-hidden="true">
@@ -24,9 +34,21 @@ export function LectureCard({ lecture }: { lecture: LectureSummary }) {
           <circle cx="252" cy="37" r="12" stroke="currentColor" opacity=".48" />
           <path d="M0 95h320M34 0v120" stroke="currentColor" strokeWidth=".6" opacity=".14" />
         </svg>
-        <span className="cover-monogram">{lecture.subject.slice(0, 2).toUpperCase()}</span>
+        <span className="cover-monogram">{monogram}</span>
       </div>
-      <div className="lecture-card-content"><span className="lecture-card-subject">{lecture.subject || 'Unsorted'}</span><h2>{lecture.title}</h2><div className="lecture-card-meta"><span>{formatDate(lecture.created_at)}</span><span>{formatDuration(lecture.duration, true)}</span></div><span className={`card-status status-${lecture.status}`}><StatusIcon size={13} aria-hidden="true" className={lecture.status === 'running' ? 'spin' : ''}/>{status.label}</span></div>
+      <div className="lecture-card-content">
+        <span className="lecture-card-subject">{lecture.subject || 'General Studies'}</span>
+        <h2>{lecture.title}</h2>
+        <div className="lecture-card-meta">
+          <span>{formatDate(lecture.created_at)}</span>
+          <span>{formatDuration(lecture.duration, true)}</span>
+          <span>{lecture.language}</span>
+        </div>
+        <span className={`card-status status-${lecture.status}`}>
+          <StatusIcon size={13} aria-hidden="true" className={lecture.status === 'running' ? 'spin' : ''} />
+          {status.label}
+        </span>
+      </div>
     </Link>
   )
 }

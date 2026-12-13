@@ -1,105 +1,156 @@
 # Lecture to Notes
 
-Lecture to Notes is a web application for turning classroom recordings into study material. A student can upload an audio file or record in the browser, add course context, follow processing progress, and review a transcript, organized notes, and practice questions in a searchable lecture library.
+> Turn classroom recordings and audio into structured study notes, active-recall practice questions, searchable transcripts, and formatted PDF handouts.
 
-> **Current status:** this repository is a Next.js frontend with demo mode enabled by default. The included demo simulates processing; it does not transcribe uploaded audio or provide durable storage. Real processing requires a compatible backend service. This README distinguishes implemented frontend behavior from work delegated to that backend.
+[![Live Demo](https://img.shields.io/badge/Live-lecture--notes--space.vercel.app-1F2A5A?style=flat-square)](https://lecture-notes-space.vercel.app)
+[![Next.js 16](https://img.shields.io/badge/Next.js-16.4-black?style=flat-square)](https://nextjs.org/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?style=flat-square)](https://www.typescriptlang.org/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-2F7D5B?style=flat-square)](./LICENSE)
 
-## How the application works
+**Live Deployment:** [lecture-notes-space.vercel.app](https://lecture-notes-space.vercel.app)
 
-1. **Capture:** The new-lecture screen accepts MP3, WAV, M4A, WEBM, or OGG files up to 200 MB, or records audio in the browser. The form can include a title, subject, language selection, and vocabulary terms.
-2. **Submit:** The client validates the file and required title. In backend mode, it sends multipart form data to the configured API and reports upload progress. In demo mode, it uses the mock adapter instead and does not send the recording to a server.
-3. **Process:** The processing screen reads job status and progress. It represents the stages checking, transcribing, cleaning, writing notes, and making questions. Backend mode polls the status endpoint every three seconds.
-4. **Review:** A completed lecture can show notes, transcript segments, and short-answer, explanation, and comparison questions with source timestamps. The library lists lectures and supports searching by title or subject.
+---
 
-In demo mode, sample lectures are bundled in `lib/mock.ts`. New demo results are simulated from the lecture title and subject, rather than derived from the audio. Demo state lives in browser memory and resets after a full page reload or when the tab closes.
+## Overview
 
-## What is implemented
+**Lecture to Notes** is a full-stack Next.js study workspace designed for students and educators. Upload recorded classes (`MP3`, `WAV`, `M4A`, `WEBM`, `OGG` up to 200 MB), record live in the browser with real-time waveform visualization and optional speech capture, or paste lecture notes to generate:
 
-The repository contains the capture, upload/recording, processing-status, lecture detail, transcript, notes, questions, and library interfaces. It includes client-side file checks, progress reporting, abort handling, API error handling, simulated records and processing, and Vercel Web Analytics integration.
+- **Timestamped Markdown Notes** — Sectioned with `[N min]` anchors, instructor-emphasis callouts (`(STRESSED)`), comparison tables, inline Markdown editing, and a section-titled table of contents.
+- **Active-Recall Question Deck** — Short-answer, explanation, and comparison questions with type filters, keyboard-driven flashcard Study Mode (`←`, `→`, `Space`), persisted mastery progress, and clickable source timestamps.
+- **Cleaned & Original Transcripts** — Toggle between cleaned prose and verbatim segments, highlight search matches, scrub emphasized moments on the minimap, and copy timestamped text.
+- **Real PDF & Markdown Export** — Server-generated multi-page PDF study packets (`pdf-lib`), one-click `.md` download, and clean `@media print` styling.
+- **Persistent Searchable Library** — Stored in **Neon Postgres** (with automatic schema initialization and curated multilingual sample lectures in English and Kannada), filterable by status, subject, search query (`⌘K` / `Ctrl+K`), and sort order.
 
-The frontend does not include the audio transcription or note-generation service, a database, user accounts, or durable lecture storage. Those production capabilities must be provided by the backend and infrastructure configured for the deployment.
+---
 
-## Architecture and source layout
+## Architecture
 
 ```text
 app/
-  page.tsx                         New lecture screen
-  library/page.tsx                 Lecture library
-  lectures/[id]/page.tsx           Lecture detail
-  lectures/[id]/processing/page.tsx Processing status
-  layout.tsx                       Shared shell, metadata, providers, analytics
-  globals.css                      Global design system and styles
-components/                        Capture, recorder, library, notes, transcript,
-                                   questions, processing, navigation, and UI components
+  page.tsx                              New lecture capture & overview
+  library/page.tsx                      Searchable, filterable lecture archive
+  lectures/[id]/page.tsx                Lecture detail (Notes, Questions, Transcript)
+  lectures/[id]/processing/page.tsx     Processing pipeline & retry view
+  privacy/page.tsx                      Privacy & data handling disclosure
+  not-found.tsx / error.tsx             Custom 404 & error boundary pages
+  manifest.ts / robots.ts / sitemap.ts  PWA manifest & SEO routes
+  opengraph-image.tsx                   Dynamic Open Graph social card
+  api/
+    health/route.ts                     Database, AI gateway, and storage health check
+    uploads/presign/route.ts            Direct-to-S3 presigned upload URL generator
+    lectures/route.ts                   List & create lectures (JSON or multipart)
+    lectures/[id]/route.ts              Get, update (PATCH), or delete a lecture
+    lectures/[id]/status/route.ts       Job status polling endpoint
+    lectures/[id]/process/route.ts      AI transcription & study material generation
+    lectures/[id]/retry/route.ts        Retry failed processing jobs
+    lectures/[id]/pdf/route.ts          Server-side PDF generator (application/pdf)
+components/                             UI views, recorder, waveform, command palette, footer
 lib/
-  api.ts                           Demo/backend adapter and HTTP requests
-  mock.ts                          Sample data and in-memory simulated processing
-  types.ts                         Frontend/backend data contracts
-  utils.ts                         Shared formatting and validation helpers
+  api.ts                                Unified client API adapter (same-origin or external)
+  types.ts                              Shared TypeScript data contracts
+  sample-lectures.ts                    Curated sample lectures & fallback synthesis
+  utils.ts                              Formatting, section parsing, and cover utilities
+  server/
+    store.ts                            Neon Postgres persistence + session fallback
+    ai.ts                               Neon AI Gateway / OpenAI multimodal synthesis
+    storage.ts                          S3-compatible object storage helpers
+    pdf.ts                              Multi-page PDF generation with pdf-lib
 ```
 
-The UI calls the API adapter in `lib/api.ts`; components do not need separate mock-versus-backend implementations. The adapter selects mock mode from configuration and validates progress values returned by the real service. Shared TypeScript shapes in `lib/types.ts` describe health, lecture summaries, full lectures, transcript segments, questions, and processing status.
+---
 
-## Technology
+## Tech Stack
 
-- Next.js 16 App Router, React 19, and TypeScript
-- Tailwind CSS 4 and project CSS
-- Base UI, Framer Motion, and Lucide icons
-- pnpm for dependency management
-- Vercel Web Analytics, enabled for the linked Vercel project and mounted in the root layout
+- **Framework:** Next.js 16 App Router, React 19, TypeScript 5
+- **Styling & UI:** Tailwind CSS 4, Base UI, Framer Motion, Lucide Icons, Sonner, `next-themes`
+- **Database:** Neon Serverless Postgres (`@neondatabase/serverless`)
+- **AI Processing:** Neon AI Gateway / OpenAI-compatible multimodal & chat completions
+- **Object Storage:** S3-compatible presigned uploads (`@aws-sdk/client-s3`, `@aws-sdk/s3-request-presigner`)
+- **PDF Export:** `pdf-lib`
+- **Analytics:** Vercel Web Analytics
 
-## Develop and build
+---
 
-The repository declares pnpm 12.3.4 in `package.json` and uses Node.js 24 in the Vercel workspace. From the repository root:
+## Local Development
+
+### Prerequisites
+
+- **Node.js** 22+ (Node 24 recommended)
+- **pnpm** 12+ (`corepack enable`)
+
+### Setup
+
+1. Clone the repository and install dependencies:
+
+   ```bash
+   git clone https://github.com/rudreshbl04-cloud/lecture-notes-space.git
+   cd lecture-notes-space
+   pnpm install
+   ```
+
+2. Create a local environment file from `.env.example`:
+
+   ```bash
+   cp .env.example .env.local
+   ```
+
+   Without external credentials, the app still runs cleanly with an in-memory session store, curated sample lectures, structured fallback synthesis, and real server-generated PDF downloads. Adding `DATABASE_URL` and AI/S3 keys enables full persistence and AI processing.
+
+3. Start the development server:
+
+   ```bash
+   pnpm dev
+   ```
+
+   Open [http://localhost:3000](http://localhost:3000).
+
+### Verification Commands
 
 ```bash
-pnpm install
-pnpm dev
-```
-
-The development server runs at `http://localhost:3000`. Type-check and create a production build with:
-
-```bash
-pnpm exec tsc --noEmit
+pnpm typecheck
 pnpm build
+pnpm start
 ```
 
-Run the production build locally with `pnpm start` after `pnpm build`. The package currently defines `dev`, `build`, and `start` scripts; it does not define a dedicated test or lint script.
+---
 
-## Configuration
+## Environment Variables
 
-Demo mode works without a backend. For backend mode, configure the following **public** variables in the deployment environment or a local `.env.local` file:
-
-```dotenv
-NEXT_PUBLIC_USE_MOCK=false
-NEXT_PUBLIC_API_URL=http://localhost:8000
-```
-
-`NEXT_PUBLIC_USE_MOCK` defaults to `true`; only the exact value `false` selects the backend. `NEXT_PUBLIC_API_URL` defaults to `http://localhost:8000`. Because these variables are exposed to browser code, never put credentials or secrets in them. For a deployed frontend, set the API URL to the backend's HTTPS origin and configure that backend to allow the frontend origin through CORS.
-
-## Backend contract
-
-When mock mode is disabled, the frontend expects these routes under `NEXT_PUBLIC_API_URL`:
-
-| Method | Path | Expected behavior |
+| Variable | Required | Description |
 | --- | --- | --- |
-| `GET` | `/api/health` | Return service health using the `Health` shape in `lib/types.ts`. |
-| `GET` | `/api/lectures?q=<query>` | Return matching `LectureSummary[]` records. |
-| `POST` | `/api/lectures` | Accept multipart fields `file`, `title`, `subject`, `language`, and `vocab`; return a `Lecture`. |
-| `GET` | `/api/lectures/{id}` | Return the full lecture, including notes, questions, and transcript segments. |
-| `GET` | `/api/lectures/{id}/status` | Return status, processing stage, progress from `0` to `1`, and an optional error. |
-| `POST` | `/api/lectures/{id}/retry` | Retry a failed job and return the updated lecture. |
-| `DELETE` | `/api/lectures/{id}` | Delete a lecture; return a successful HTTP response. |
-| `GET` | `/api/lectures/{id}/pdf` | Return the generated PDF as a binary response. |
+| `NEXT_PUBLIC_SITE_URL` | Optional | Canonical origin for metadata, `robots.txt`, and `sitemap.xml`. |
+| `NEXT_PUBLIC_API_URL` | Optional | External backend base URL; leave empty to use built-in `/api/*` routes. |
+| `NEXT_PUBLIC_USE_MOCK` | Optional | Set to `true` only to force client-only demo mode. |
+| `DATABASE_URL` | Recommended | Neon Postgres connection string for durable lecture storage. |
+| `NEON_AI_GATEWAY_BASE_URL` | Recommended | Neon AI Gateway host for audio transcription & study synthesis. |
+| `NEON_AI_GATEWAY_TOKEN` | Recommended | Bearer token for Neon AI Gateway. |
+| `OPENAI_API_KEY` | Optional | Direct OpenAI fallback when Neon AI Gateway is not configured. |
+| `AWS_ENDPOINT_URL_S3` | Optional | S3-compatible endpoint for presigned large-file audio uploads. |
+| `AWS_REGION` | Optional | S3 region (defaults to `auto`). |
+| `AWS_ACCESS_KEY_ID` | Optional | S3 access key ID. |
+| `AWS_SECRET_ACCESS_KEY` | Optional | S3 secret access key. |
+| `AWS_S3_BUCKET` | Optional | Target S3 bucket name (auto-discovers first accessible bucket if omitted). |
 
-A lecture contains its ID, title, subject, creation time, duration, language, status, processing stage, progress, notes, questions, and transcript data. Transcript segments carry start/end times and text; questions carry a type, prompt, answer, and source time. The canonical TypeScript definitions are in `lib/types.ts`.
+---
 
-## Privacy and production readiness
+## API Reference
 
-In demo mode, audio is not uploaded to a backend, and generated demo text is not based on the recording. In backend mode, the recording is sent to the configured API server; that service is responsible for processing, storage, access controls, retention, and deletion. Review the backend's security and privacy policies before using real or sensitive recordings. This frontend currently has no authentication layer, so a deployed backend must enforce any access control required for user data.
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/health` | Reports database, AI gateway, and S3 storage readiness. |
+| `POST` | `/api/uploads/presign` | Returns a presigned S3 `PUT` URL for large audio files. |
+| `GET` | `/api/lectures?q=` | Lists and searches lectures (`LectureSummary[]`). |
+| `POST` | `/api/lectures` | Creates a lecture from multipart audio, presigned key, or transcript text. |
+| `GET` | `/api/lectures/:id` | Fetches full lecture notes, questions, and transcripts. |
+| `PATCH` | `/api/lectures/:id` | Saves inline edits to lecture title, subject, or Markdown notes. |
+| `DELETE` | `/api/lectures/:id` | Deletes a completed or failed lecture. |
+| `GET` | `/api/lectures/:id/status` | Polls processing status and progress (`0` to `1`). |
+| `POST` | `/api/lectures/:id/process` | Executes AI transcription and study material generation. |
+| `POST` | `/api/lectures/:id/retry` | Re-queues a failed lecture for processing. |
+| `GET` | `/api/lectures/:id/pdf` | Streams a formatted multi-page PDF handout (`application/pdf`). |
 
-Vercel Web Analytics is enabled on the linked project. Analytics collection begins on deployments that include this code; local development is not a source of production analytics data.
+---
 
-## Publishing workflow
+## Contributing & License
 
-The repository uses `main` as its default branch. A standard contribution flow is to create a focused feature branch, make a small reviewable change, run the type-check and production build, push the branch, and open a pull request against `main`. Merge reviewed changes through the pull request rather than pushing directly to the default branch. Vercel can deploy from the connected GitHub branch; configure public environment values in Vercel and keep secrets in the backend or server-only environment variables. For a production release, confirm the deployed frontend is connected to a real backend—merging the frontend alone does not add transcription or persistent storage.
+Contributions are welcome — see [CONTRIBUTING.md](./CONTRIBUTING.md) for guidelines. Released under the [MIT License](./LICENSE).
