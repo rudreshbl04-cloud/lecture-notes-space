@@ -32,7 +32,7 @@ export function TranscriptView({ cleaned, original }: { cleaned: Segment[]; orig
       <div className="transcript-list" aria-live="polite">
         {matches.length === 0 && segments.length > 0 ? <div className="empty-content transcript-empty"><h2 className="serif-heading">No matches</h2><p>Try a different word or clear your search.</p></div> : matches.map((segment) => {
           const originalIndex = segments.indexOf(segment)
-          return <article id={`transcript-segment-${originalIndex}`} key={`${version}-${segment.start}-${originalIndex}`} className={`transcript-segment ${segment.emphasis ? 'transcript-emphasis' : ''}`}><time className="transcript-time" dateTime={`PT${segment.start}S`}>{formatTimestamp(segment.start)}</time><p>{highlight(segment.text, query)}</p>{segment.emphasis && <span className="emphasis-mark" aria-label="Emphasized moment">Emphasis</span>}</article>
+          return <article id={`transcript-segment-${originalIndex}`} key={`${version}-${segment.start}-${originalIndex}`} className={`transcript-segment ${segment.emphasis ? 'transcript-emphasis' : ''}`}><time className="transcript-time" dateTime={`PT${segment.start}S`}>{formatTimestamp(segment.start)}</time><p>{highlight(segment.text, query)}</p>{segment.emphasis && <span className="emphasis-mark" aria-label="Teacher stressed this moment">Teacher stressed</span>}</article>
         })}
       </div>
       {segments.length === 0 && <div className="empty-content"><h2 className="serif-heading">No transcript yet</h2><p>The transcript will be available once processing is complete.</p></div>}

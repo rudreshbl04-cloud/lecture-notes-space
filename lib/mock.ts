@@ -124,18 +124,70 @@ const summaries: LectureSummary[] = [
   { id: 'demo-math', title: 'Linear Algebra: Vector Spaces', subject: 'Mathematics', created_at: createdAt(7), duration: 3290, language: 'English', status: 'done' },
 ]
 
-const otherNotes = '# Lecture summary\n\n[0 min] This is a simulated preview lecture. In real mode, notes come from your configured backend.\n\n## Key ideas\n\nReview the central definitions and examples from class.\n\n[12 min] Connect each concept to the worked examples and note any assumptions.\n\n> (STRESSED) Confirm important details against your original lecture before studying.'
+function createDemoResult(title: string, subject: string): Pick<Lecture, 'notes' | 'questions' | 'transcript' | 'transcript_raw'> {
+  const topic = title.trim() || 'this lecture'
+  const course = subject.trim() || 'your course'
+  const psychology = /psych|memory|attention|learning/i.test(`${topic} ${course}`)
+  const firstConcept = psychology ? 'Attention selects which incoming information receives deeper processing; focused attention supports stronger encoding.' : `Start by defining the core terms in ${topic}, then identify how they relate to one another in ${course}.`
+  const secondConcept = psychology ? 'Working memory keeps a limited amount of information available for active thought. Grouping related ideas and reducing distractions can make that capacity more useful.' : `Organize the lecture into a small set of ideas. For each one, record its purpose, the conditions where it applies, and one example from class.`
+  const thirdConcept = psychology ? 'Long-term learning improves when ideas are retrieved from memory over spaced intervals and connected to prior knowledge.' : `Compare the main approaches discussed in ${topic}; note their assumptions, strengths, and the trade-offs that matter in practice.`
+  const answer = psychology ? 'Attention helps information get encoded, while spaced retrieval and meaningful connections support durable learning.' : `Use the lecture title and subject as a study cue: explain the main idea of ${topic} in your own words, then support it with an example.`
+  const transcriptText = [
+    `Today we are using ${topic} as a guide to the key ideas in ${course}.`,
+    firstConcept,
+    secondConcept,
+    thirdConcept,
+    'Pause here and summarize the main idea without looking at the notes.',
+    'This is simulated study content generated from the title and subject; the uploaded audio has not been transcribed.',
+  ]
+  const transcript = transcriptText.map((text, index) => ({ start: index * 72, end: index * 72 + 48, text, emphasis: index === 2 || index === 4 }))
+  return {
+    notes: `# ${topic}
 
-let lectures: Lecture[] = summaries.map((summary) => summary.id === detailedLecture.id ? detailedLecture : ({
-  ...summary,
-  stage: summary.status === 'done' ? 'done' : summary.status === 'failed' ? 'failed' : summary.status === 'queued' ? 'queued' : 'transcribing',
-  progress: summary.status === 'done' ? 1 : summary.status === 'failed' ? 0.42 : summary.status === 'queued' ? 0 : 0.36,
-  error: summary.status === 'failed' ? 'The simulated lecture could not be processed. You can retry it.' : null,
-  notes: summary.status === 'done' ? otherNotes : '',
-  questions: summary.status === 'done' ? questions.slice(0, 5) : [],
-  transcript: summary.status === 'done' ? transcript.slice(0, 12) : [],
-  transcript_raw: summary.status === 'done' ? transcript.slice(0, 12) : [],
-}))
+[0 min] This simulated study draft is organized around **${topic}** in ${course}. It is based on the lecture title and subject only, not on the uploaded recording.
+
+## Core ideas
+
+[6 min] ${firstConcept}
+
+[12 min] ${secondConcept}
+
+## Applying the ideas
+
+[18 min] ${thirdConcept}
+
+> (STRESSED) Check these general study prompts against the original recording before relying on them.
+
+## Review
+
+Use active recall: close the notes, explain the central idea in your own words, then reopen them to check what you missed.`,
+    questions: [
+      { type: 'short', question: `What is the central idea of ${topic}?`, answer, source_time: 72 },
+      { type: 'explain', question: `Explain how the key ideas in ${topic} connect.`, answer: `${firstConcept} ${secondConcept}`, source_time: 360 },
+      { type: 'compare', question: `What should you compare when reviewing ${topic}?`, answer: thirdConcept, source_time: 1080 },
+      { type: 'short', question: `How can you check your understanding of ${topic}?`, answer: 'Use active recall: explain the idea without looking, then compare your explanation with the notes and correct any gaps.', source_time: 1440 },
+    ],
+    transcript,
+    transcript_raw: transcript.map((segment, index) => ({ ...segment, text: index === 1 || index === 3 ? `Um, ${segment.text}` : segment.text })),
+  }
+}
+
+let lectures: Lecture[] = summaries.map((summary) => {
+  if (summary.id === detailedLecture.id) return detailedLecture
+  const status = summary.id === 'demo-psychology' ? 'done' : summary.status
+  const result = createDemoResult(summary.title, summary.subject)
+  return {
+    ...summary,
+    status,
+    stage: status === 'done' ? 'done' : status === 'failed' ? 'failed' : status === 'queued' ? 'queued' : 'transcribing',
+    progress: status === 'done' ? 1 : status === 'failed' ? 0.42 : status === 'queued' ? 0 : 0.36,
+    error: status === 'failed' ? 'The simulated lecture could not be processed. You can retry it.' : null,
+    notes: status === 'done' ? result.notes : '',
+    questions: status === 'done' ? result.questions : [],
+    transcript: status === 'done' ? result.transcript : [],
+    transcript_raw: status === 'done' ? result.transcript_raw : [],
+  }
+})
 
 const stageOrder: Stage[] = ['checking', 'transcribing', 'cleaning', 'writing_notes', 'making_questions', 'done']
 const processingTimers = new Map<string, ReturnType<typeof setInterval>>()
@@ -188,7 +240,7 @@ export function createMockLecture(input: { title: string; subject: string; langu
     if (!current || step >= stageOrder.length) {
       clearInterval(timer)
       processingTimers.delete(id)
-      if (current) Object.assign(current, { status: 'done', stage: 'done', progress: 1, notes: otherNotes, questions: questions.slice(0, 5), transcript: transcript.slice(0, 8), transcript_raw: transcript.slice(0, 8) })
+      if (current) Object.assign(current, { status: 'done', stage: 'done', progress: 1, ...createDemoResult(current.title, current.subject) })
       return
     }
     current.stage = stageOrder[step]
@@ -225,7 +277,7 @@ export function retryMockLecture(id: string) {
     if (!current || step >= stageOrder.length) {
       clearInterval(timer)
       processingTimers.delete(id)
-      if (current) Object.assign(current, { status: 'done', stage: 'done', progress: 1, notes: otherNotes, questions: questions.slice(0, 5), transcript: transcript.slice(0, 8), transcript_raw: transcript.slice(0, 8) })
+      if (current) Object.assign(current, { status: 'done', stage: 'done', progress: 1, ...createDemoResult(current.title, current.subject) })
       return
     }
     current.stage = stageOrder[step]

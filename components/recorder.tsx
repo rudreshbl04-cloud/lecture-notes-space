@@ -22,6 +22,10 @@ function fileExtension(mime: string) {
   return null
 }
 
+function getRecorderState(recorder: MediaRecorder) {
+  return recorder.state
+}
+
 export function Recorder({ onUse }: RecorderProps) {
   const [state, setState] = useState<RecordingState>('idle')
   const [seconds, setSeconds] = useState(0)
@@ -114,6 +118,29 @@ export function Recorder({ onUse }: RecorderProps) {
     }
   }
 
+  const pause = () => {
+    const recorder = recorderRef.current
+    if (!recorder || recorder.state !== 'recording') return
+    try {
+      recorder.pause()
+      if (getRecorderState(recorder) === 'paused') setState('paused')
+    } catch {
+      setError('The recording could not be paused. Stop and try recording again.')
+    }
+  }
+
+  const resume = () => {
+    const recorder = recorderRef.current
+    if (!recorder || recorder.state !== 'paused') return
+    try {
+      recorder.resume()
+      if (getRecorderState(recorder) === 'recording') setState('recording')
+    } catch {
+      if (getRecorderState(recorder) === 'inactive') return
+      setError('The recording could not be resumed. Stop and try recording again.')
+    }
+  }
+
   const stop = () => {
     const recorder = recorderRef.current
     if (recorder && recorder.state !== 'inactive') recorder.stop()
@@ -158,8 +185,8 @@ export function Recorder({ onUse }: RecorderProps) {
         <AudioLines size={15} aria-hidden="true" className="waveform-icon" />
       </div>
       <div className="recorder-controls">
-        {state === 'recording' && <button type="button" className="soft-button" onClick={() => { recorderRef.current?.pause(); setState('paused') }}><Pause size={15} aria-hidden="true" />Pause</button>}
-        {state === 'paused' && <><button type="button" className="soft-button" onClick={() => { recorderRef.current?.resume(); setState('recording') }}><Play size={15} aria-hidden="true" />Resume</button><button type="button" className="soft-button" onClick={stop}><Square size={14} aria-hidden="true" />Stop</button></>}
+        {state === 'recording' && <button type="button" className="soft-button" onClick={pause}><Pause size={15} aria-hidden="true" />Pause</button>}
+        {state === 'paused' && <><button type="button" className="soft-button" onClick={resume}><Play size={15} aria-hidden="true" />Resume</button><button type="button" className="soft-button" onClick={stop}><Square size={14} aria-hidden="true" />Stop</button></>}
         {state === 'ready' && <><audio ref={audioRef} controls src={objectUrlRef.current ?? undefined} className="audio-preview" aria-label="Recording playback preview"/><button type="button" className="soft-button" onClick={reset}><RotateCcw size={15} aria-hidden="true" />Record again</button><button type="button" className="soft-button primary-button" onClick={useRecording}>Use this recording</button></>}
       </div>
       <p className="recorder-notice">Browser recording depends on microphone permissions and device limits.</p>
