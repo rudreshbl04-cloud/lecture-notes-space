@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { BookOpen } from 'lucide-react'
+import { InstallAppButton } from '@/components/install-app-button'
 
 export function SiteFooter() {
   return (
@@ -14,7 +15,10 @@ export function SiteFooter() {
               lecture<span className="wordmark-light">to</span>notes
             </span>
           </Link>
-          <p>Turn class recordings into structured study notes, active-recall questions, searchable transcripts, and PDF handouts.</p>
+          <p>Turn class recordings into private study notes, active-recall questions, searchable transcripts, and PDF handouts.</p>
+          <div style={{ marginTop: 14 }}>
+            <InstallAppButton variant="banner" />
+          </div>
         </div>
         <div className="footer-columns">
           <div>
@@ -22,8 +26,7 @@ export function SiteFooter() {
             <ul>
               <li><Link href="/">New lecture</Link></li>
               <li><Link href="/library">Lecture library</Link></li>
-              <li><Link href="/lectures/demo-linked-lists">Sample lecture</Link></li>
-              <li><Link href="/login">Sign in</Link></li>
+              <li><Link href="/login">Account &amp; sign in</Link></li>
             </ul>
           </div>
           <div>
@@ -36,7 +39,7 @@ export function SiteFooter() {
         </div>
       </div>
       <div className="shell site-footer-bottom">
-        <span>Supports MP3, WAV, M4A, WEBM, and OGG · English, Kannada, and multilingual classes</span>
+        <span>Supports MP3, WAV, M4A, WEBM, and OGG · Private per-account study archive · Installable on mobile</span>
         <span>Lecture to Notes</span>
       </div>
     </footer>

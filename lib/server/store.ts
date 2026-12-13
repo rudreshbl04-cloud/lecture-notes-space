@@ -117,20 +117,7 @@ async function ensureSchema() {
       const countRows = await sql`SELECT COUNT(*)::int AS count FROM lectures`
       const count = Number(countRows[0]?.count ?? 0)
       if (count === 0) {
-        for (const item of INITIAL_SAMPLE_LECTURES) {
-          await sql`
-            INSERT INTO lectures (
-              id, title, subject, created_at, duration, language, status, stage, progress,
-              error, vocab, audio_key, source_mode, user_id, notes, questions, transcript, transcript_raw
-            ) VALUES (
-              ${item.id}, ${item.title}, ${item.subject}, ${item.created_at}, ${item.duration},
-              ${item.language}, ${item.status}, ${item.stage}, ${item.progress},
-              ${item.error}, ${item.vocab ?? null}, ${item.audio_key ?? null}, ${item.source_mode ?? 'sample'},
-              ${null}, ${item.notes}, ${JSON.stringify(item.questions)}::jsonb,
-              ${JSON.stringify(item.transcript)}::jsonb, ${JSON.stringify(item.transcript_raw)}::jsonb
-            ) ON CONFLICT (id) DO NOTHING
-          `
-        }
+        // Legacy global rows are no longer exposed; keep table ready for per-user private lectures.
       }
     })().catch((err) => {
       schemaPromise = null
@@ -154,40 +141,26 @@ export async function checkDatabaseHealth(): Promise<boolean> {
 }
 
 export async function listStoredLectures(query = '', userId: string | null = null): Promise<LectureSummary[]> {
+  if (!userId) return []
   const normalized = query.trim().toLowerCase()
   const sql = getSql()
   if (sql) {
     try {
       await ensureSchema()
-      const rows = userId
-        ? normalized
-          ? await sql`
-              SELECT id, title, subject, created_at, duration, language, status, source_mode, user_id
-              FROM lectures
-              WHERE (user_id IS NULL OR user_id = ${userId})
-                AND (LOWER(title) LIKE ${`%${normalized}%`} OR LOWER(subject) LIKE ${`%${normalized}%`})
-              ORDER BY created_at DESC
-            `
-          : await sql`
-              SELECT id, title, subject, created_at, duration, language, status, source_mode, user_id
-              FROM lectures
-              WHERE user_id IS NULL OR user_id = ${userId}
-              ORDER BY created_at DESC
-            `
-        : normalized
-          ? await sql`
-              SELECT id, title, subject, created_at, duration, language, status, source_mode, user_id
-              FROM lectures
-              WHERE user_id IS NULL
-                AND (LOWER(title) LIKE ${`%${normalized}%`} OR LOWER(subject) LIKE ${`%${normalized}%`})
-              ORDER BY created_at DESC
-            `
-          : await sql`
-              SELECT id, title, subject, created_at, duration, language, status, source_mode, user_id
-              FROM lectures
-              WHERE user_id IS NULL
-              ORDER BY created_at DESC
-            `
+      const rows = normalized
+        ? await sql`
+            SELECT id, title, subject, created_at, duration, language, status, source_mode, user_id
+            FROM lectures
+            WHERE user_id = ${userId}
+              AND (LOWER(title) LIKE ${`%${normalized}%`} OR LOWER(subject) LIKE ${`%${normalized}%`})
+            ORDER BY created_at DESC
+          `
+        : await sql`
+            SELECT id, title, subject, created_at, duration, language, status, source_mode, user_id
+            FROM lectures
+            WHERE user_id = ${userId}
+            ORDER BY created_at DESC
+          `
       return (rows as LectureRow[]).map((row) => ({
         id: row.id,
         title: row.title,
@@ -204,7 +177,7 @@ export async function listStoredLectures(query = '', userId: string | null = nul
     }
   }
   return memoryLectures
-    .filter((lecture) => (lecture.user_id == null || (userId && lecture.user_id === userId)))
+    .filter((lecture) => lecture.user_id === userId)
     .filter((lecture) => !normalized || `${lecture.title} ${lecture.subject}`.toLowerCase().includes(normalized))
     .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
     .map(toSummary)
@@ -226,8 +199,21 @@ export async function getStoredLecture(id: string): Promise<Lecture | null> {
 }
 
 export function canAccessLecture(lecture: Lecture, userId: string | null): boolean {
-  if (lecture.user_id == null) return true
-  return Boolean(userId && lecture.user_id === userId)
+  return Boolean(userId && lecture.user_id && lecture.user_id === userId)
+}
+
+export async function seedPrivateStarterForUser(userId: string): Promise<void> {
+  const starter = INITIAL_SAMPLE_LECTURES[0]
+  if (!starter) return
+  const existing = await listStoredLectures('', userId)
+  if (existing.length > 0) return
+  await createStoredLecture({
+    ...starter,
+    id: `lec-${crypto.randomUUID()}`,
+    created_at: new Date().toISOString(),
+    user_id: userId,
+    source_mode: 'sample',
+  })
 }
 
 export function canModifyLecture(lecture: Lecture, userId: string | null): boolean {

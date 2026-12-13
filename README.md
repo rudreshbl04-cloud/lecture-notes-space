@@ -19,7 +19,8 @@
 - **Editable Study Questions & Flashcards** — Short-answer, explanation, and comparison questions with type filters, inline add/edit/delete controls, keyboard-driven flashcard Study Mode (`←`, `→`, `Space`), persisted mastery progress, and clickable source timestamps.
 - **Editable Cleaned & Original Transcripts** — Toggle between cleaned prose and verbatim segments, edit segment text or toggle stressed emphasis marks inline, highlight search matches, scrub emphasized moments on the minimap, and copy timestamped text.
 - **Editable Lecture Metadata** — Update lecture title, subject, language, and domain keywords at any time via `PATCH /api/lectures/:id`.
-- **Authentication & Security Controls** — Email/password Sign In & Sign Up (`/login`) backed by Neon Postgres (`scrypt` salted hashing) and Neon Auth (`NEON_AUTH_BASE_URL` / `NEON_AUTH_JWKS_URL`), `HttpOnly` HMAC-signed session cookies, CSRF origin validation, sliding-window rate limiting, strict per-user ownership checks, and HTTP security headers (`CSP`, `X-Frame-Options`, `HSTS`).
+- **Login-Gated Private Workspace & Security Controls** — Entering `/` or `/library` requires signing in (`/login`). Each account sees only its own lectures (`WHERE user_id = ...`), backed by Neon Postgres (`scrypt` salted hashing) and Neon Auth (`NEON_AUTH_BASE_URL` / `NEON_AUTH_JWKS_URL`), `HttpOnly` HMAC-signed session cookies, CSRF origin validation, sliding-window rate limiting, and HTTP security headers (`CSP`, `X-Frame-Options`, `HSTS`).
+- **Installable Mobile App (PWA)** — Includes `manifest.webmanifest`, `192×192` and `512×512` maskable icons, `public/sw.js` static-only service worker (never caching private `/api/*` data), Android/Desktop `Install app` prompt, and iOS Safari Add-to-Home-Screen guide.
 - **Real PDF & Markdown Export** — Server-generated multi-page PDF study packets (`pdf-lib`), one-click `.md` download, and clean `@media print` styling.
 - **Persistent Searchable Library** — Stored in **Neon Postgres** (with automatic schema initialization and curated multilingual sample lectures in English and Kannada), filterable by status, subject, search query (`⌘K` / `Ctrl+K`), and sort order.
 
@@ -154,7 +155,7 @@ pnpm start
 | `GET` | `/api/auth/session` | Returns the currently authenticated user or `null`. |
 | `GET` | `/api/health` | Reports database, auth, AI gateway, and S3 storage readiness. |
 | `POST` | `/api/uploads/presign` | Returns a presigned S3 `PUT` URL for large audio files (auth required). |
-| `GET` | `/api/lectures?q=` | Lists public sample lectures and the signed-in user's private lectures. |
+| `GET` | `/api/lectures?q=` | Lists and searches only the signed-in user's private lectures (auth required). |
 | `POST` | `/api/lectures` | Creates a lecture from multipart audio, presigned key, or transcript text (auth required). |
 | `POST` | `/api/lectures/:id/clone` | Clones a public sample lecture into the signed-in user's editable library. |
 | `GET` | `/api/lectures/:id` | Fetches full lecture notes, questions, and transcripts. |

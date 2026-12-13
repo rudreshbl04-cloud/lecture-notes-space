@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 import { useAuth } from '@/components/auth-provider'
 import { CommandSearch } from '@/components/command-search'
 import { HealthDot } from '@/components/health-dot'
+import { InstallAppButton } from '@/components/install-app-button'
 import { ThemeToggle } from '@/components/theme-toggle'
 
 export function TopBar() {
@@ -19,13 +20,14 @@ export function TopBar() {
   const handleSignOut = async () => {
     await signOut()
     toast.success('Signed out')
+    router.push('/login')
     router.refresh()
   }
 
   return (
     <header className="topbar">
       <div className="shell topbar-inner">
-        <Link href="/" className="wordmark" aria-label="Lecture to Notes home">
+        <Link href={user ? '/' : '/login'} className="wordmark" aria-label="Lecture to Notes home">
           <span className="wordmark-mark">
             <BookOpen size={17} aria-hidden="true" />
           </span>
@@ -33,26 +35,29 @@ export function TopBar() {
             lecture<span className="wordmark-light">to</span>notes
           </span>
         </Link>
-        <nav className="primary-nav" aria-label="Main navigation">
-          <Link
-            href="/"
-            className={`nav-link ${isNew ? 'nav-link-active' : ''}`}
-            aria-current={isNew ? 'page' : undefined}
-          >
-            <Plus size={15} aria-hidden="true" />
-            <span className="nav-label">New</span>
-          </Link>
-          <Link
-            href="/library"
-            className={`nav-link ${isLibrary ? 'nav-link-active' : ''}`}
-            aria-current={isLibrary ? 'page' : undefined}
-          >
-            <BookOpen size={15} aria-hidden="true" />
-            <span className="nav-label">Library</span>
-          </Link>
-        </nav>
+        {user && (
+          <nav className="primary-nav" aria-label="Main navigation">
+            <Link
+              href="/"
+              className={`nav-link ${isNew ? 'nav-link-active' : ''}`}
+              aria-current={isNew ? 'page' : undefined}
+            >
+              <Plus size={15} aria-hidden="true" />
+              <span className="nav-label">New</span>
+            </Link>
+            <Link
+              href="/library"
+              className={`nav-link ${isLibrary ? 'nav-link-active' : ''}`}
+              aria-current={isLibrary ? 'page' : undefined}
+            >
+              <BookOpen size={15} aria-hidden="true" />
+              <span className="nav-label">Library</span>
+            </Link>
+          </nav>
+        )}
         <div className="topbar-actions">
-          <CommandSearch />
+          {user && <CommandSearch />}
+          <InstallAppButton variant="topbar" />
           <HealthDot />
           {!loading &&
             (user ? (

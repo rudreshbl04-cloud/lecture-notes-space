@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { Check, LoaderCircle, Lock, ShieldCheck } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAuth } from '@/components/auth-provider'
+import { InstallAppButton } from '@/components/install-app-button'
 import type { AuthUser } from '@/lib/types'
 
 export function LoginForm() {
@@ -177,7 +178,10 @@ export function LoginForm() {
 
         <div className="security-note">
           <ShieldCheck size={15} aria-hidden="true" />
-          <span>Protected with salted scrypt hashing, HttpOnly signed sessions, CSRF origin checks, and rate limiting.</span>
+          <span>Protected with salted scrypt hashing, HttpOnly signed sessions, CSRF origin checks, and rate limiting. All lectures are private to your account email.</span>
+        </div>
+        <div className="login-install-wrap">
+          <InstallAppButton variant="banner" />
         </div>
       </section>
     </main>

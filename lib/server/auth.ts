@@ -2,6 +2,7 @@ import crypto from 'node:crypto'
 import { cookies } from 'next/headers'
 import { neon } from '@neondatabase/serverless'
 import { createRemoteJWKSet, jwtVerify } from 'jose'
+import { seedPrivateStarterForUser } from '@/lib/server/store'
 import type { AuthUser } from '@/lib/types'
 
 export const SESSION_COOKIE_NAME = 'ltn_session'
@@ -240,6 +241,7 @@ export async function registerUser(input: { name: string; email: string; passwor
       INSERT INTO users (id, email, name, password_hash)
       VALUES (${id}, ${cleanEmail}, ${cleanName}, ${passwordHash})
     `
+    await seedPrivateStarterForUser(id).catch(() => undefined)
     return { id, email: cleanEmail, name: cleanName }
   }
 
@@ -254,6 +256,7 @@ export async function registerUser(input: { name: string; email: string; passwor
     created_at: new Date().toISOString(),
   }
   memoryUsers = [user, ...memoryUsers]
+  await seedPrivateStarterForUser(user.id).catch(() => undefined)
   return { id: user.id, email: user.email, name: user.name }
 }
 

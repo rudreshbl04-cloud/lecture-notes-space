@@ -429,8 +429,8 @@ export function NewLecture() {
             <span className="eyebrow">Built for deep study</span>
             <h2 className="serif-heading">Everything in one quiet place</h2>
           </div>
-          <Link href="/lectures/demo-linked-lists" className="soft-button">
-            Explore sample lecture <ArrowRight size={15} aria-hidden="true" />
+          <Link href="/library" className="soft-button">
+            Open your library <ArrowRight size={15} aria-hidden="true" />
           </Link>
         </div>
         <div className="overview-grid">

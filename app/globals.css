@@ -624,6 +624,17 @@ body.focus-mode .topbar, body.focus-mode .site-footer { display: none; }
 .security-note { display: flex; align-items: flex-start; gap: 8px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border); color: var(--muted); font-size: 11px; line-height: 1.5; }
 .security-note svg { color: var(--success); flex-shrink: 0; margin-top: 1px; }
 
+.login-install-wrap { display: flex; justify-content: center; margin-top: 16px; }
+.install-mobile-btn { min-height: 38px; font-size: 12px; }
+.install-topbar-btn { cursor: pointer; }
+.install-steps { margin: 12px 0 0; padding-left: 18px; color: var(--muted); font-size: 13px; line-height: 1.65; }
+.install-steps li { margin-bottom: 6px; }
+
+@media (max-width: 640px) {
+  .input-control, select.input-control, textarea.input-control { font-size: 16px; }
+  .install-label { display: none; }
+}
+
 @media print {
   .topbar, .site-footer, .no-print { display: none !important; }
   body { background: #fff; color: #000; }

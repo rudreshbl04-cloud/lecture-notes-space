@@ -16,10 +16,13 @@ function formatLanguageLabel(code: string) {
 }
 
 export async function GET(request: Request) {
+  const user = await getSessionUser(request)
+  if (!user) {
+    return NextResponse.json({ detail: 'Sign in required to view your lectures.' }, { status: 401 })
+  }
   const { searchParams } = new URL(request.url)
   const query = searchParams.get('q') ?? ''
-  const user = await getSessionUser(request)
-  const lectures = await listStoredLectures(query, user?.id ?? null)
+  const lectures = await listStoredLectures(query, user.id)
   return NextResponse.json(lectures)
 }
 
