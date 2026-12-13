@@ -1,0 +1,169 @@
+'use client'
+
+import { useEffect, useRef, useState } from 'react'
+import { Pause, Play, RotateCcw, Square, Mic, AudioLines } from 'lucide-react'
+import { Waveform } from '@/components/waveform'
+import { formatTimestamp } from '@/lib/utils'
+
+type RecorderProps = { onUse: (file: File) => void }
+type RecordingState = 'idle' | 'recording' | 'paused' | 'ready' | 'error'
+
+function chooseMimeType() {
+  if (typeof MediaRecorder === 'undefined') return ''
+  const candidates = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus']
+  return candidates.find((mime) => MediaRecorder.isTypeSupported(mime)) ?? ''
+}
+
+function fileExtension(mime: string) {
+  const normalized = mime.toLowerCase()
+  if (normalized.includes('webm')) return 'webm'
+  if (normalized.includes('mp4')) return 'm4a'
+  if (normalized.includes('ogg')) return 'ogg'
+  return null
+}
+
+export function Recorder({ onUse }: RecorderProps) {
+  const [state, setState] = useState<RecordingState>('idle')
+  const [seconds, setSeconds] = useState(0)
+  const [error, setError] = useState('')
+  const [blob, setBlob] = useState<Blob | null>(null)
+  const [analyser, setAnalyser] = useState<AnalyserNode | null>(null)
+  const [mime, setMime] = useState('')
+  const recorderRef = useRef<MediaRecorder | null>(null)
+  const streamRef = useRef<MediaStream | null>(null)
+  const mountedRef = useRef(true)
+  const audioContextRef = useRef<AudioContext | null>(null)
+  const chunksRef = useRef<BlobPart[]>([])
+  const audioRef = useRef<HTMLAudioElement>(null)
+  const objectUrlRef = useRef<string | null>(null)
+
+  useEffect(() => {
+    if (state !== 'recording') return
+    const timer = window.setInterval(() => setSeconds((value) => value + 1), 1000)
+    return () => window.clearInterval(timer)
+  }, [state])
+
+  useEffect(() => () => {
+    mountedRef.current = false
+    streamRef.current?.getTracks().forEach((track) => track.stop())
+    if (recorderRef.current?.state !== 'inactive') recorderRef.current?.stop()
+    void audioContextRef.current?.close()
+    if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current)
+  }, [])
+
+  const releaseMicrophone = () => {
+    streamRef.current?.getTracks().forEach((track) => track.stop())
+    streamRef.current = null
+    setAnalyser(null)
+    const context = audioContextRef.current
+    audioContextRef.current = null
+    if (context && context.state !== 'closed') void context.close()
+  }
+
+  const start = async () => {
+    setError('')
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      setState('error')
+      setError('This browser does not support microphone recording. Upload an audio file instead.')
+      return
+    }
+    const selectedMime = chooseMimeType()
+    if (!selectedMime) {
+      setState('error')
+      setError('No supported WebM, MP4, or Ogg recording format was found. Upload an audio file instead.')
+      return
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      streamRef.current = stream
+      const context = new AudioContext()
+      audioContextRef.current = context
+      const source = context.createMediaStreamSource(stream)
+      const meter = context.createAnalyser()
+      meter.fftSize = 128
+      source.connect(meter)
+      setAnalyser(meter)
+      const recorder = new MediaRecorder(stream, { mimeType: selectedMime })
+      recorderRef.current = recorder
+      chunksRef.current = []
+      setMime(selectedMime)
+      recorder.ondataavailable = (event) => { if (event.data.size > 0) chunksRef.current.push(event.data) }
+      recorder.onerror = () => { setError('The recording was interrupted. Try again or upload an audio file.'); setState('error'); releaseMicrophone() }
+      recorder.onstop = () => {
+        const audio = new Blob(chunksRef.current, { type: recorder.mimeType || selectedMime })
+        releaseMicrophone()
+        if (!mountedRef.current) return
+        if (audio.size === 0) {
+          setError('No audio was captured. Check your microphone and record again.')
+          setState('error')
+          return
+        }
+        setBlob(audio)
+        if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current)
+        objectUrlRef.current = URL.createObjectURL(audio)
+        setState('ready')
+      }
+      setSeconds(0)
+      recorder.start(250)
+      setState('recording')
+    } catch (reason) {
+      releaseMicrophone()
+      setState('error')
+      const denied = reason instanceof DOMException && (reason.name === 'NotAllowedError' || reason.name === 'SecurityError')
+      setError(denied ? 'Microphone access was denied. Allow microphone access in your browser, or upload an audio file instead.' : 'The microphone could not be started. Check that it is connected and try again.')
+    }
+  }
+
+  const stop = () => {
+    const recorder = recorderRef.current
+    if (recorder && recorder.state !== 'inactive') recorder.stop()
+  }
+
+  const reset = () => {
+    if (audioRef.current) audioRef.current.pause()
+    setBlob(null)
+    setSeconds(0)
+    setError('')
+    setState('idle')
+    if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current)
+    objectUrlRef.current = null
+  }
+
+  const useRecording = () => {
+    if (!blob) return
+    const detectedMime = blob.type || mime
+    const extension = fileExtension(detectedMime)
+    if (!extension) {
+      setState('error')
+      setError(`Unsupported recording format: ${detectedMime || 'unknown'}. Record again or upload an audio file.`)
+      return
+    }
+    onUse(new File([blob], `recording.${extension}`, { type: detectedMime, lastModified: Date.now() }))
+  }
+
+  return (
+    <section className="recorder-panel" aria-label="Audio recorder">
+      <div className="recorder-orbit">
+        <button type="button" className={`record-button ${state === 'recording' ? 'record-button-active recording-pulse' : ''}`} aria-label={state === 'recording' ? 'Recording in progress' : 'Start recording'} onClick={state === 'idle' || state === 'error' ? start : state === 'recording' ? stop : undefined} disabled={state === 'paused' || state === 'ready'}>
+          {state === 'recording' ? <Square size={19} fill="currentColor" aria-hidden="true" /> : <Mic size={22} aria-hidden="true" />}
+        </button>
+      </div>
+      <div className="recorder-copy">
+        <div className="eyebrow">{state === 'recording' ? 'Recording in progress' : state === 'paused' ? 'Recording paused' : state === 'ready' ? 'Recording ready' : 'Record a lecture'}</div>
+        <div className="recorder-timer" aria-live="polite">{formatTimestamp(seconds)}</div>
+        <p>For classes over 20 min, record on your phone and upload.</p>
+      </div>
+      <div className="waveform-wrap" style={{ ['--wave-color' as string]: state === 'recording' ? 'var(--danger)' : 'var(--primary)' }}>
+        <Waveform analyser={analyser} active={state === 'recording'} />
+        <AudioLines size={15} aria-hidden="true" className="waveform-icon" />
+      </div>
+      <div className="recorder-controls">
+        {state === 'recording' && <button type="button" className="soft-button" onClick={() => { recorderRef.current?.pause(); setState('paused') }}><Pause size={15} aria-hidden="true" />Pause</button>}
+        {state === 'paused' && <><button type="button" className="soft-button" onClick={() => { recorderRef.current?.resume(); setState('recording') }}><Play size={15} aria-hidden="true" />Resume</button><button type="button" className="soft-button" onClick={stop}><Square size={14} aria-hidden="true" />Stop</button></>}
+        {state === 'ready' && <><audio ref={audioRef} controls src={objectUrlRef.current ?? undefined} className="audio-preview" aria-label="Recording playback preview"/><button type="button" className="soft-button" onClick={reset}><RotateCcw size={15} aria-hidden="true" />Record again</button><button type="button" className="soft-button primary-button" onClick={useRecording}>Use this recording</button></>}
+      </div>
+      <p className="recorder-notice">Browser recording depends on microphone permissions and device limits.</p>
+      {error && <p className="inline-error" role="alert">{error}</p>}
+    </section>
+  )
+}
